@@ -41,8 +41,12 @@ pharmacy-system-v2/
 ├── app.py                 # entry point
 ├── requirements.txt
 ├── import_excel.py        # Excel -> DB importer (also /api/import)
+├── export_seed.py         # snapshot DB -> seed/pharmacy_seed.db (for Vercel)
+├── vercel.json            # Vercel Python build config
+├── api/index.py           # Vercel WSGI handler
+├── seed/pharmacy_seed.db  # committed DB snapshot used on Vercel
 ├── run.sh / run.bat       # launchers
-├── pharmacy.db            # SQLite database (auto-created)
+├── pharmacy.db            # SQLite database (auto-created, gitignored)
 ├── backend/
 │   ├── __init__.py        # create_app factory (registers all blueprints)
 │   ├── db.py              # schema, connection, password hashing
@@ -92,6 +96,25 @@ pharmacy-system-v2/
 | `/api/reports/<type>/csv` `/excel` | GET | stock, expiry, lowstock, movements |
 | `/api/import` | POST | Upload Excel to replace stock |
 | `/api/users` | GET/POST | User management (admin) |
+
+## Deploy to Vercel (preview / demo)
+
+The app runs on Vercel as a Python serverless function. Data lives in `/tmp` and
+is re-seeded from `seed/pharmacy_seed.db` on each cold start, so it's ephemeral —
+perfect for letting a client preview the UI, not for real usage.
+
+```bash
+npm i -g vercel           # or: npx vercel
+python export_seed.py     # refresh seed/pharmacy_seed.db from your local DB
+vercel login
+vercel                    # preview deploy
+vercel --prod             # production deploy
+```
+
+- `api/index.py` is the WSGI handler (`vercel.json` routes everything to it).
+- Re-run `export_seed.py` + commit + redeploy whenever you want the preview to
+  show updated stock data.
+- Files that must NOT be deployed are listed in `.vercelignore`.
 
 ## Notes
 

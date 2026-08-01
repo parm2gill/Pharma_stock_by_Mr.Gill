@@ -4,8 +4,27 @@ import sqlite3
 from datetime import datetime
 from flask import g
 
-DB_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pharmacy.db")
-BACKUP_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "backups")
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DB_PATH = os.path.join(ROOT_DIR, "pharmacy.db")
+BACKUP_DIR = os.path.join(ROOT_DIR, "backups")
+
+
+def _resolve_runtime_paths():
+    """On serverless (Vercel) the filesystem is read-only except /tmp, so the
+    database must live there. Seed a fresh copy from seed/pharmacy_seed.db if
+    present. Data is ephemeral per instance - fine for previews/demos."""
+    global DB_PATH, BACKUP_DIR
+    if os.environ.get("VERCEL") == "1":
+        tmp_db = "/tmp/pharmacy.db"
+        if not os.path.exists(tmp_db):
+            seed_db = os.path.join(ROOT_DIR, "seed", "pharmacy_seed.db")
+            if os.path.exists(seed_db):
+                shutil.copy2(seed_db, tmp_db)
+        DB_PATH = tmp_db
+        BACKUP_DIR = "/tmp/backups"
+
+
+_resolve_runtime_paths()
 
 
 def daily_backup():

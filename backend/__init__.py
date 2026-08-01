@@ -36,7 +36,8 @@ def create_app():
     app.register_blueprint(reports_bp)
     app.register_blueprint(dashboard_bp)
 
-    _start_backup_scheduler(app)
+    if os.environ.get("VERCEL") != "1":
+        _start_backup_scheduler(app)
 
     @app.route("/")
     def index():
