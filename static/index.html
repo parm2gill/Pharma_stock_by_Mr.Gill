@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PharmaStock — Pharmacy Management</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+</head>
+<body>
+<div id="app" v-cloak>
+  <!-- ======= LOGIN ======= -->
+  <div v-if="!user" class="login-wrap">
+    <form class="login-card" @submit.prevent="doLogin">
+      <h1 class="brand-glow login-brand">
+        <svg class="brand-logo" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="pillGradLogin" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#60a5fa"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs><rect x="4" y="8" width="24" height="16" rx="8" fill="url(#pillGradLogin)"/><path d="M8 16h3.2l1.8-4 3 8.5 1.8-6 1.6 1.5h4.6" stroke="#0f172a" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="brand-shimmer">Pharma<span class="brand-dot">Stock</span></span>
+      </h1>
+      <p>Pharmacy inventory &amp; sales management</p>
+      <p class="login-credit" style="margin:-14px 0 24px">Built by Mr. Gill</p>
+      <label>Username</label>
+      <input v-model="loginForm.username" autocomplete="username">
+      <label>Password</label>
+      <input v-model="loginForm.password" type="password" autocomplete="current-password" style="margin-bottom:18px">
+      <button class="btn btn-primary" style="width:100%" :disabled="logging">Sign in</button>
+      <div v-if="loginError" class="login-err">{{ loginError }}</div>
+    </form>
+  </div>
+
+  <!-- ======= APP ======= -->
+  <div v-else class="app">
+    <aside class="sidebar">
+      <div class="brand brand-glow">
+        <svg class="brand-logo" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="pillGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#60a5fa"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs><rect x="4" y="8" width="24" height="16" rx="8" fill="url(#pillGrad)"/><path d="M8 16h3.2l1.8-4 3 8.5 1.8-6 1.6 1.5h4.6" stroke="#0f172a" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="brand-shimmer">Pharma<span class="brand-dot">Stock</span></span>
+      </div>
+      <div class="brand-credit">Built by Mr. Gill</div>
+      <button class="btn btn-green btn-quicksell" @click="openQuickSell()">⚡ Quick Sell</button>
+      <nav>
+        <a v-for="m in menuItems" :key="m.key" :class="{active: page===m.key}" @click="go(m.key)">
+          <span>{{ m.icon }}</span> {{ m.label }}
+        </a>
+      </nav>
+      <div class="foot">
+        <div>{{ user.full_name || user.username }}</div>
+        <div class="muted" style="font-size:12px">role: {{ user.role }}</div>
+        <button @click="logout">Sign out</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- ===== DASHBOARD ===== -->
+      <div v-if="page==='dashboard'">
+        <div class="page-title">
+          Dashboard
+          <button class="btn btn-green" @click="openQuickSell()">⚡ Quick Sell</button>
+        </div>
+        <div class="cards">
+          <div class="card stat clickable" @click="goPage('inventory')"><span class="label">Medicines (SKUs)</span><span class="value">{{ dash.total_medicines }}</span></div>
+          <div class="card stat clickable" @click="goPage('stock')"><span class="label">Stock units</span><span class="value">{{ fmt(dash.total_stock) }}</span></div>
+          <div class="card stat clickable" @click="goPage('stock')"><span class="label">Active lots</span><span class="value">{{ dash.total_batches }}</span></div>
+          <div class="card stat clickable" @click="goPage('stock')"><span class="label">Inventory value</span><span class="value">{{ cur(dash.valuation) }}</span><span class="sub">at cost</span></div>
+          <div class="card stat clickable" @click="goPage('stock','low')"><span class="label">Low stock items</span><span class="value" :class="dash.low_stock_count ? 'v-orange' : 'v-green'">{{ dash.low_stock_count }}</span><span class="sub">click to see</span></div>
+          <div class="card stat clickable" @click="goPage('stock','expiring')"><span class="label">Expiring &lt;60d</span><span class="value v-yellow">{{ fmt(dash.expiring_count) }}</span><span class="sub">click to see</span></div>
+          <div class="card stat clickable" @click="goPage('stock','expired')"><span class="label">Expired units</span><span class="value" :class="dash.expired_count ? 'v-red' : 'v-green'">{{ fmt(dash.expired_count) }}</span><span class="sub">click to write off</span></div>
+          <div class="card stat clickable" @click="goPage('sales')"><span class="label">Sales today</span><span class="value v-green">{{ cur(dash.sales_today) }}</span><span class="sub">7d: {{ cur(dash.sales_week) }}</span></div>
+        </div>
+
+        <div class="card" style="margin-bottom:20px">
+          <div class="row-between" style="margin-bottom:4px">
+            <div class="section-label" style="margin-bottom:0">Today — {{ daily.date }} <span class="muted" style="font-weight:400;text-transform:none">(end-of-day check)</span></div>
+            <div style="display:flex;gap:8px">
+              <a class="btn btn-sm" href="/api/reports/daily/csv" @click.prevent="download('/api/reports/daily/csv')">⬇ Today's sales</a>
+              <a class="btn btn-sm" href="/api/reports/purchases/csv" @click.prevent="download('/api/reports/purchases/csv')">⬇ Purchases</a>
+            </div>
+          </div>
+          <div class="cards" style="margin-top:14px;margin-bottom:0">
+            <div class="card stat"><span class="label">Sales today</span><span class="value v-green">{{ cur(daily.sales_total) }}</span><span class="sub">{{ daily.sales_count }} bills · {{ fmt(daily.units_sold) }} units sold</span></div>
+            <div class="card stat"><span class="label">Purchases today (in)</span><span class="value">{{ cur(daily.purchases_total) }}</span><span class="sub">{{ daily.purchases_count }} purchase(s)</span></div>
+            <div class="card stat"><span class="label">Written off today</span><span class="value" :class="daily.writeoffs ? 'v-red' : 'v-green'">{{ fmt(daily.writeoffs) }}</span><span class="sub">expired / damaged</span></div>
+            <div class="card stat"><span class="label">Net stock change</span><span class="value">{{ fmt(netToday) }}</span><span class="sub">units in − units out</span></div>
+          </div>
+          <div class="grid-2" style="margin-top:14px">
+            <div>
+              <div class="section-label">Sold today — by medicine</div>
+              <table>
+                <thead><tr><th>Medicine</th><th class="right">Qty</th><th class="right">₹</th></tr></thead>
+                <tbody>
+                  <tr v-for="i in daily.items" :key="i.name"><td>{{ i.name }}</td><td class="right">{{ fmt(i.qty) }}</td><td class="right">{{ cur(i.revenue) }}</td></tr>
+                  <tr v-if="!daily.items || !daily.items.length"><td colspan="3" class="empty">No sales today yet</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div>
+              <div class="section-label">Purchases today</div>
+              <table>
+                <thead><tr><th>#</th><th>Invoice</th><th class="right">Total</th></tr></thead>
+                <tbody>
+                  <tr v-for="p in daily.purchases" :key="p.id"><td>{{ p.id }}</td><td class="muted">{{ p.invoice_no || '—' }}</td><td class="right">{{ cur(p.total) }}</td></tr>
+                  <tr v-if="!daily.purchases || !daily.purchases.length"><td colspan="3" class="empty">No purchases today</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:20px">
+          <div class="card">
+            <div class="section-label">Stock by category <span class="muted" style="font-weight:400;text-transform:none">— click to open</span></div>
+            <div v-for="c in dash.category_stock" :key="c.category" class="bar clickable" style="margin-bottom:10px" @click="goPage('inventory', null, c.category)">
+              <span style="width:130px;font-size:13px">{{ c.category }}</span>
+              <span class="track"><span class="fill" :style="{width: catPct(c.qty)+'%'}"></span></span>
+              <span style="width:70px;text-align:right;font-size:13px" class="muted">{{ fmt(c.qty) }}</span>
+            </div>
+          </div>
+          <div class="card">
+            <div class="section-label">Recent sales</div>
+            <table>
+              <thead><tr><th>#</th><th>Date</th><th>Customer</th><th class="right">Total</th></tr></thead>
+              <tbody>
+                <tr class="clickable-row" v-for="s in dash.recent_sales" :key="s.id" @click="viewSale(s)">
+                  <td>{{ s.id }}</td><td>{{ s.sale_date }}</td><td>{{ s.customer_name || '—' }}</td><td class="right">{{ cur(s.total) }}</td>
+                </tr>
+                <tr v-if="!dash.recent_sales.length"><td colspan="4" class="empty">No sales yet</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== INVENTORY ===== -->
+      <div v-if="page==='inventory'">
+        <div class="page-title">
+          Inventory
+          <div>
+            <button class="btn btn-sm" @click="startScan('inventory')">📷 Scan</button>
+            <button class="btn btn-sm" @click="openImportModal">📄 Import Excel</button>
+            <button class="btn btn-sm" @click="loadInventory">Refresh</button>
+            <button class="btn btn-primary btn-sm" @click="openMedicine()">+ Add medicine</button>
+          </div>
+        </div>
+        <div class="searchbar">
+          <input v-model="inv.q" @input="loadInventory" placeholder="Search name or SKU...">
+          <select v-model="inv.category" @change="loadInventory">
+            <option value="">All categories</option>
+            <option v-for="c in categories" :value="c.category">{{ c.category }}</option>
+          </select>
+        </div>
+        <div class="card" style="padding:0;overflow:auto">
+          <table>
+            <thead><tr>
+              <th>Name</th><th>SKU</th><th>Category</th><th>Lots</th><th class="right">Stock</th>
+              <th class="right">Price</th><th>Reorder</th><th>Supplier</th><th style="width:120px"></th>
+            </tr></thead>
+            <tbody>
+              <tr v-for="m in medicines" :key="m.id">
+                <td>{{ m.name }}</td><td class="muted">{{ m.sku || '—' }}</td><td><span class="badge b-blue">{{ m.category }}</span></td>
+                <td>{{ m.active_batches }}</td>
+                <td class="right" :class="m.stock_qty<=m.reorder_level ? 'v-red' : ''">{{ fmt(m.stock_qty) }}</td>
+                <td class="right">{{ cur(m.price) }}</td>
+                <td>{{ fmt(m.reorder_level) }}</td>
+                <td class="muted">{{ m.supplier_name || '—' }}</td>
+                <td>
+                  <button class="btn btn-sm" @click="openMedicine(m)">Edit</button>
+                  <button class="btn btn-sm btn-danger" @click="delMedicine(m)">Del</button>
+                </td>
+              </tr>
+              <tr v-if="!medicines.length"><td colspan="9" class="empty">No medicines found</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ===== STOCK / LOTS ===== -->
+      <div v-if="page==='stock'">
+        <div class="page-title">
+          Stock &amp; Lots
+          <div>
+            <button class="btn btn-sm" @click="loadStockData">Refresh</button>
+            <button class="btn btn-sm" @click="showLedger=true">Ledger</button>
+            <button class="btn btn-sm" @click="showWriteoff=true">Write off</button>
+            <button class="btn btn-sm" @click="showAdjust=true">Adjust qty</button>
+          </div>
+        </div>
+
+        <div class="alert-panel" v-if="alerts.expired.length">
+          <h4 style="color:var(--red)">Expired — must write off ({{ alerts.expired.length }})</h4>
+          <table>
+            <thead><tr><th>Medicine</th><th>Lot</th><th>Expiry</th><th class="right">Qty</th></tr></thead>
+            <tbody>
+              <tr v-for="b in alerts.expired" :key="b.id">
+                <td>{{ b.name }}</td><td>{{ b.batch_ref || '—' }}</td><td style="color:var(--red)">{{ b.expiry_date }}</td><td class="right">{{ fmt(b.quantity) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="alert-panel" v-if="alerts.expiring.length">
+          <h4 style="color:var(--orange)">Expiring within 60 days ({{ alerts.expiring.length }})</h4>
+          <table>
+            <thead><tr><th>Medicine</th><th>Lot</th><th>Expiry</th><th class="right">Qty</th></tr></thead>
+            <tbody>
+              <tr v-for="b in alerts.expiring" :key="b.id">
+                <td>{{ b.name }}</td><td>{{ b.batch_ref || '—' }}</td><td style="color:var(--orange)">{{ b.expiry_date }}</td><td class="right">{{ fmt(b.quantity) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="searchbar">
+          <input v-model="stock.q" @input="loadStockData" placeholder="Filter by medicine...">
+          <select v-model="stock.status" @change="loadStockData">
+            <option value="">All lots</option>
+            <option value="active">In stock</option>
+            <option value="expired">Expired</option>
+            <option value="expiring">Expiring &lt;60d</option>
+            <option value="low">Low / reorder</option>
+          </select>
+        </div>
+        <div class="card" style="padding:0;overflow:auto">
+          <table>
+            <thead><tr>
+              <th>Medicine</th><th>Category</th><th>Lot</th><th class="right">Qty</th><th>Expiry</th><th>Status</th><th class="right">Value</th><th>Location</th>
+            </tr></thead>
+            <tbody>
+              <tr v-for="l in lots" :key="l.bid">
+                <td>{{ l.name }}</td><td><span class="badge b-blue">{{ l.category }}</span></td>
+                <td class="muted">{{ l.batch_ref || '—' }}</td>
+                <td class="right">{{ fmt(l.quantity) }}</td>
+                <td>{{ l.expiry_date || '—' }}</td>
+                <td><span class="badge" :class="lotClass(l)">{{ lotLabel(l) }}</span></td>
+                <td class="right">{{ cur(l.quantity * l.cost) }}</td>
+                <td class="muted">{{ l.location || '—' }}</td>
+              </tr>
+              <tr v-if="!lots.length"><td colspan="8" class="empty">No lots</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ===== PURCHASES ===== -->
+      <div v-if="page==='purchases'">
+        <div class="page-title">
+          Purchases
+          <button class="btn btn-primary btn-sm" @click="openPurchase()">+ New purchase</button>
+        </div>
+        <div class="card" style="padding:0;overflow:auto">
+          <table>
+            <thead><tr><th>#</th><th>Date</th><th>Invoice</th><th>Supplier</th><th class="right">Total</th><th>Note</th><th>By</th><th></th></tr></thead>
+            <tbody>
+              <tr v-for="p in purchases" :key="p.id">
+                <td>{{ p.id }}</td><td>{{ p.purchase_date }}</td><td class="muted">{{ p.invoice_no || '—' }}</td>
+                <td>{{ p.supplier_name || '—' }}</td><td class="right">{{ cur(p.total) }}</td>
+                <td class="muted">{{ p.note || '—' }}</td><td class="muted">{{ p.username || '—' }}</td>
+                <td><button class="btn btn-sm btn-danger" @click="delPurchase(p)">Delete</button></td>
+              </tr>
+              <tr v-if="!purchases.length"><td colspan="8" class="empty">No purchases yet</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ===== SALES ===== -->
+      <div v-if="page==='sales'">
+        <div class="page-title">
+          Sales
+          <div>
+            <button class="btn btn-green" @click="openQuickSell()">⚡ Quick Sell</button>
+            <button class="btn btn-sm" @click="startScan('sales')">📷 Scan</button>
+            <button class="btn btn-primary btn-sm" @click="openSale()">+ New sale</button>
+          </div>
+        </div>
+        <div class="card" style="padding:0;overflow:auto">
+          <table>
+            <thead><tr><th>#</th><th>Date</th><th>Customer</th><th class="right">Discount</th><th class="right">Total</th><th>Note</th><th>By</th><th></th></tr></thead>
+            <tbody>
+              <tr v-for="s in sales" :key="s.id">
+                <td>{{ s.id }}</td><td>{{ s.sale_date }}</td><td>{{ s.customer_name || '—' }}</td>
+                <td class="right">{{ fmt(s.discount) }}</td><td class="right">{{ cur(s.total) }}</td>
+                <td class="muted">{{ s.note || '—' }}</td><td class="muted">{{ s.username || '—' }}</td>
+                <td>
+                  <button class="btn btn-sm" @click="viewSale(s)">View</button>
+                  <button class="btn btn-sm btn-danger" @click="delSale(s)">Delete</button>
+                </td>
+              </tr>
+              <tr v-if="!sales.length"><td colspan="8" class="empty">No sales yet</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ===== SUPPLIERS ===== -->
+      <div v-if="page==='suppliers'">
+        <div class="page-title">
+          Suppliers
+          <button class="btn btn-primary btn-sm" @click="openSupplier()">+ Add supplier</button>
+        </div>
+        <div class="cards">
+          <div class="card stat"><span class="label">Suppliers</span><span class="value">{{ suppliers.length }}</span></div>
+          <div class="card stat"><span class="label">Medicines mapped</span><span class="value">{{ medicines.filter(m=>m.supplier_id).length }}</span></div>
+        </div>
+        <div class="card" style="padding:0;overflow:auto">
+          <table>
+            <thead><tr><th>Name</th><th>Contact</th><th>Phone</th><th>Email</th><th>Address</th><th></th></tr></thead>
+            <tbody>
+              <tr v-for="s in suppliers" :key="s.id">
+                <td>{{ s.name }}</td><td>{{ s.contact_person || '—' }}</td><td>{{ s.phone || '—' }}</td>
+                <td>{{ s.email || '—' }}</td><td class="muted">{{ s.address || '—' }}</td>
+                <td>
+                  <button class="btn btn-sm" @click="openSupplier(s)">Edit</button>
+                  <button class="btn btn-sm btn-danger" @click="delSupplier(s)">Del</button>
+                </td>
+              </tr>
+              <tr v-if="!suppliers.length"><td colspan="6" class="empty">No suppliers</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ===== REPORTS ===== -->
+      <div v-if="page==='reports'">
+        <div class="page-title">Reports &amp; Export</div>
+        <div class="cards">
+          <div v-for="r in reportDefs" :key="r.key" class="card" style="display:flex;flex-direction:column;gap:10px">
+            <div style="font-weight:600">{{ r.label }}</div>
+            <div class="muted" style="font-size:13px">{{ r.desc }}</div>
+            <div style="display:flex;gap:8px">
+              <a class="btn btn-sm" :href="'/api/reports/'+r.key+'/csv'" @click.prevent="download('/api/reports/'+r.key+'/csv')">CSV</a>
+              <a class="btn btn-sm" :href="'/api/reports/'+r.key+'/excel'" @click.prevent="download('/api/reports/'+r.key+'/excel')">Excel</a>
+            </div>
+          </div>
+        </div>
+        <div class="card" style="margin-top:20px">
+          <div class="row-between" style="margin-bottom:4px">
+            <div class="section-label" style="margin-bottom:0">Backups</div>
+            <button class="btn btn-primary btn-sm" @click="backupNow">Backup now</button>
+          </div>
+          <p class="muted" style="font-size:13px;margin:10px 0 12px">
+            A backup is created automatically once per day and saved in the <b>backups/</b> folder.
+            Copy that folder to a pen drive or cloud at the end of every day — it is a full copy of your
+            medicines, lots, sales and purchases.
+          </p>
+          <table>
+            <thead><tr><th>File</th><th>Created</th><th class="right">Size</th><th></th></tr></thead>
+            <tbody>
+              <tr v-for="b in backups" :key="b.name">
+                <td>{{ b.name }}</td><td>{{ b.time }}</td><td class="right">{{ kb(b.size) }}</td>
+                <td style="text-align:right"><a class="btn btn-sm" :href="'/api/backups/'+b.name">⬇ Download</a></td>
+              </tr>
+              <tr v-if="!backups.length"><td colspan="4" class="empty">No backups yet — click "Backup now"</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="card" style="margin-top:20px">
+          <div class="section-label">Data import</div>
+          <p class="muted" style="margin-bottom:12px">Import your Excel stock file (Final_medicine_stock.xlsx format). This replaces all current stock data.</p>
+          <input type="file" id="excelFile" accept=".xlsx" @change="uploadExcel" style="max-width:420px">
+        </div>
+      </div>
+
+      <!-- ===== USERS ===== -->
+      <div v-if="page==='users' && user.role==='admin'">
+        <div class="page-title">
+          Users &amp; access
+          <button class="btn btn-primary btn-sm" @click="openUser()">+ Add user</button>
+        </div>
+        <div class="card" style="padding:0;overflow:auto">
+          <table>
+            <thead><tr><th>Username</th><th>Full name</th><th>Role</th><th></th></tr></thead>
+            <tbody>
+              <tr v-for="u in users" :key="u.id">
+                <td>{{ u.username }}</td><td>{{ u.full_name || '—' }}</td>
+                <td><span class="badge" :class="u.role==='admin' ? 'b-blue' : 'b-gray'">{{ u.role }}</span></td>
+                <td><button class="btn btn-sm btn-danger" v-if="u.id!==user.id" @click="delUser(u)">Del</button></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ====== MODALS ====== -->
+
+  <!-- Medicine modal -->
+  <div v-if="medModal" class="modal-backdrop" @click.self="medModal=null">
+    <div class="modal">
+      <h3>{{ medForm.id ? 'Edit medicine' : 'Add medicine' }}</h3>
+      <label>Name *</label><input v-model="medForm.name">
+      <div class="form-row">
+        <div><label>Category *</label>
+          <select v-model="medForm.category" @change="onCategoryChange">
+            <option value="">— select category —</option>
+            <option v-for="c in categories" :value="c.category">{{ c.category }}</option>
+            <option value="__new__">＋ New category…</option>
+          </select>
+          <input v-if="newCategoryMode" v-model="newCategoryName" placeholder="Type new category" style="margin-top:6px">
+        </div>
+        <div><label>Barcode</label><input v-model="medForm.barcode" placeholder="scan or type"></div>
+      </div>
+      <div class="form-row">
+        <div><label>SKU</label><input v-model="medForm.sku"></div>
+        <div><label>Unit</label><input v-model="medForm.unit"></div>
+        <div><label>Pack size</label><input v-model="medForm.pack_size"></div>
+      </div>
+      <div class="form-row">
+        <div><label>Reorder level</label><input v-model.number="medForm.reorder_level" type="number"></div>
+        <div><label>Selling price</label><input v-model.number="medForm.price" type="number"></div>
+        <div><label>Purchase price</label><input v-model.number="medForm.purchase_price" type="number"></div>
+      </div>
+      <div class="form-row">
+        <div><label>Supplier</label><select v-model="medForm.supplier_id"><option :value="null">None</option><option v-for="s in suppliers" :value="s.id">{{ s.name }}</option></select></div>
+        <div><label>Initial stock qty</label><input v-model.number="medForm._add_qty" type="number" min="0"></div>
+        <div><label>Expiry (for initial stock)</label><input v-model="medForm._add_expiry" type="date"></div>
+      </div>
+      <div class="muted" style="font-size:12px;margin-top:8px">Tip: set "Initial stock qty" to add opening stock along with the medicine.</div>
+      <div class="actions">
+        <button class="btn" @click="medModal=null">Cancel</button>
+        <button class="btn btn-primary" @click="saveMedicine">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Purchase modal -->
+  <div v-if="purModal" class="modal-backdrop" @click.self="purModal=null">
+    <div class="modal" style="width:720px">
+      <h3>New purchase</h3>
+      <div class="form-row">
+        <div><label>Date</label><input v-model="purForm.purchase_date" type="date"></div>
+        <div><label>Invoice no</label><input v-model="purForm.invoice_no"></div>
+        <div><label>Supplier</label><select v-model="purForm.supplier_id"><option :value="null">None</option><option v-for="s in suppliers" :value="s.id">{{ s.name }}</option></select></div>
+      </div>
+      <label>Note</label><input v-model="purForm.note">
+      <div class="section-label" style="margin-top:16px">Items</div>
+      <div v-for="(it,i) in purForm.items" :key="i" class="card" style="margin-bottom:10px;padding:14px">
+        <div class="form-row">
+          <div style="flex:3"><label>Medicine</label>
+            <select v-model="it.medicine_id" style="width:100%"><option :value="null">— select —</option><option v-for="m in medicines" :value="m.id">{{ m.name }}</option></select>
+          </div>
+          <div><label>Qty</label><input v-model.number="it.quantity" type="number" min="0"></div>
+          <div><label>Unit cost</label><input v-model.number="it.unit_cost" type="number" min="0"></div>
+          <div><label>Expiry</label><input v-model="it.expiry_date" type="date"></div>
+          <div><label>Lot</label><input v-model="it.batch_ref" placeholder="e.g. A"></div>
+          <div style="max-width:40px"><label>&nbsp;</label><button class="btn btn-sm btn-danger" @click="purForm.items.splice(i,1)">×</button></div>
+        </div>
+      </div>
+      <button class="btn btn-sm" @click="purForm.items.push({medicine_id:null,quantity:1,unit_cost:0,expiry_date:null,batch_ref:''})">+ Add item</button>
+      <div class="actions">
+        <button class="btn" @click="purModal=null">Cancel</button>
+        <button class="btn btn-primary" @click="savePurchase">Save purchase</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sale modal -->
+  <div v-if="saleModal" class="modal-backdrop" @click.self="saleModal=null">
+    <div class="modal" style="width:720px">
+      <h3>New sale</h3>
+      <div class="form-row">
+        <div><label>Date</label><input v-model="saleForm.sale_date" type="date"></div>
+        <div><label>Customer</label><input v-model="saleForm.customer_name"></div>
+        <div><label>Discount</label><input v-model.number="saleForm.discount" type="number" min="0"></div>
+      </div>
+      <div class="section-label" style="margin-top:16px">Items (FEFO auto-pick from earliest expiry)</div>
+      <div v-for="(it,i) in saleForm.items" :key="i" class="card" style="margin-bottom:10px;padding:14px">
+        <div class="form-row">
+          <div style="flex:3"><label>Medicine</label>
+            <select v-model="it.medicine_id" style="width:100%" @change="onSaleItemChange(i)">
+              <option :value="null">— select —</option>
+              <option v-for="m in saleMedicines" :value="m.id">{{ m.name }} ({{ fmt(m.stock_qty) }})</option>
+            </select>
+          </div>
+          <div><label>Qty</label><input v-model.number="it.quantity" type="number" min="1"></div>
+          <div><label>Unit price</label><input v-model.number="it.unit_price" type="number" min="0"></div>
+          <div style="max-width:40px"><label>&nbsp;</label><button class="btn btn-sm btn-danger" @click="saleForm.items.splice(i,1)">×</button></div>
+        </div>
+        <div class="form-row" style="margin-top:8px">
+          <div><label>Lot (optional)</label>
+            <select v-model="it.batch_id">
+              <option :value="null">Auto (FEFO)</option>
+              <option v-for="l in lotsFor(it.medicine_id)" :value="l.bid">{{ l.batch_ref || 'lot' }} · {{ l.expiry_date || 'no expiry' }} · {{ fmt(l.quantity) }} left</option>
+            </select>
+          </div>
+          <div style="flex:1"><label>&nbsp;</label><span class="muted" style="font-size:12px">leave on Auto to sell soonest-expiring lot first</span></div>
+        </div>
+        <div class="muted" style="font-size:12px" v-if="it.medicine_id && available(it.medicine_id)!=null">total available: {{ fmt(available(it.medicine_id)) }}</div>
+      </div>
+      <button class="btn btn-sm" @click="saleForm.items.push({medicine_id:null,quantity:1,unit_price:0})">+ Add item</button>
+      <div class="total-line">Total: {{ cur(saleTotal) }}</div>
+      <div class="actions">
+        <button class="btn" @click="saleModal=null">Cancel</button>
+        <button class="btn btn-primary" @click="saveSale">Save sale</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Supplier modal -->
+  <div v-if="suppModal" class="modal-backdrop" @click.self="suppModal=null">
+    <div class="modal">
+      <h3>{{ suppForm.id ? 'Edit supplier' : 'Add supplier' }}</h3>
+      <label>Name *</label><input v-model="suppForm.name">
+      <div class="form-row"><div><label>Contact person</label><input v-model="suppForm.contact_person"></div><div><label>Phone</label><input v-model="suppForm.phone"></div></div>
+      <div class="form-row"><div><label>Email</label><input v-model="suppForm.email"></div><div><label>Address</label><input v-model="suppForm.address"></div></div>
+      <div class="actions">
+        <button class="btn" @click="suppModal=null">Cancel</button>
+        <button class="btn btn-primary" @click="saveSupplier">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- User modal -->
+  <div v-if="userModal" class="modal-backdrop" @click.self="userModal=null">
+    <div class="modal">
+      <h3>Add user</h3>
+      <label>Username *</label><input v-model="userForm.username">
+      <label>Password *</label><input v-model="userForm.password" type="password">
+      <div class="form-row"><div><label>Full name</label><input v-model="userForm.full_name"></div><div><label>Role</label><select v-model="userForm.role"><option value="admin">admin</option><option value="cashier">cashier</option></select></div></div>
+      <div class="actions">
+        <button class="btn" @click="userModal=null">Cancel</button>
+        <button class="btn btn-primary" @click="saveUser">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Adjust qty modal -->
+  <div v-if="showAdjust" class="modal-backdrop" @click.self="showAdjust=false">
+    <div class="modal">
+      <h3>Adjust lot quantity (stock count)</h3>
+      <label>Medicine</label>
+      <select v-model="adjust.batch_id" style="margin-bottom:12px">
+        <option :value="null">— select lot —</option>
+        <option v-for="l in allLots" :value="l.bid">{{ l.name }} · lot {{ l.batch_ref || '—' }} ({{ fmt(l.quantity) }})</option>
+      </select>
+      <label>New quantity</label><input v-model.number="adjust.new_quantity" type="number">
+      <label>Note</label><input v-model="adjust.note" placeholder="e.g. stock take 01-08">
+      <div class="actions">
+        <button class="btn" @click="showAdjust=false">Cancel</button>
+        <button class="btn btn-primary" @click="doAdjust">Apply</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Write-off modal -->
+  <div v-if="showWriteoff" class="modal-backdrop" @click.self="showWriteoff=false">
+    <div class="modal">
+      <h3>Write off stock (expired / damaged)</h3>
+      <label>Medicine</label>
+      <select v-model="writeoff.batch_id" style="margin-bottom:12px">
+        <option :value="null">— select lot —</option>
+        <option v-for="l in allLots" :value="l.bid">{{ l.name }} · lot {{ l.batch_ref || '—' }} ({{ fmt(l.quantity) }})</option>
+      </select>
+      <label>Quantity to remove</label><input v-model.number="writeoff.quantity" type="number" min="0">
+      <label>Reason</label><input v-model="writeoff.reason" placeholder="Expired / damaged">
+      <div class="actions">
+        <button class="btn" @click="showWriteoff=false">Cancel</button>
+        <button class="btn btn-primary" @click="doWriteoff">Write off</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ledger modal -->
+  <div v-if="showLedger" class="modal-backdrop" @click.self="showLedger=false">
+    <div class="modal" style="width:760px">
+      <h3>Stock ledger (all movements)</h3>
+      <table>
+        <thead><tr><th>#</th><th>Medicine</th><th>Lot</th><th>Type</th><th class="right">Qty</th><th class="right">Balance</th><th>Note</th><th>Time</th></tr></thead>
+        <tbody>
+          <tr v-for="m in ledger" :key="m.id">
+            <td>{{ m.id }}</td><td>{{ m.medicine }}</td><td class="muted">{{ m.batch_ref || '—' }}</td>
+            <td><span class="badge" :class="movementClass(m.movement_type)">{{ m.movement_type }}</span></td>
+            <td class="right" :class="m.quantity>=0 ? 'v-green':'v-red'">{{ m.quantity>0?'+':'' }}{{ fmt(m.quantity) }}</td>
+            <td class="right">{{ fmt(m.balance) }}</td><td class="muted">{{ m.note || '—' }}</td><td class="muted">{{ m.created_at }}</td>
+          </tr>
+          <tr v-if="!ledger.length"><td colspan="8" class="empty">No movements</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Sale detail modal -->
+  <div v-if="saleDetail" class="modal-backdrop" @click.self="saleDetail=null">
+    <div class="modal" style="width:680px">
+      <h3>Sale #{{ saleDetail.id }} <span class="muted" style="font-size:13px">— {{ saleDetail.sale_date }}</span></h3>
+      <table>
+        <thead><tr><th>Medicine</th><th>Lot</th><th>Expiry</th><th class="right">Qty</th><th class="right">Price</th><th class="right">Total</th></tr></thead>
+        <tbody>
+          <tr v-for="i in saleDetail.items" :key="i.id">
+            <td>{{ i.medicine_name }}</td><td class="muted">{{ i.batch_ref || '—' }}</td><td>{{ i.expiry_date || '—' }}</td>
+            <td class="right">{{ fmt(i.quantity) }}</td><td class="right">{{ cur(i.unit_price) }}</td><td class="right">{{ cur(i.total) }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="total-line">Discount: {{ fmt(saleDetail.discount) }} · Total: {{ cur(saleDetail.total) }}</div>
+    </div>
+  </div>
+
+  <!-- Barcode scanner modal -->
+  <div v-if="scanModal" class="modal-backdrop" @click.self="closeScan">
+    <div class="modal" style="width:460px">
+      <h3>Scan barcode</h3>
+      <div class="muted" style="font-size:13px;margin-bottom:12px">
+        Point the camera at the medicine's barcode.
+        {{ scanMode === 'inventory' ? 'Found → add stock. Not found → create medicine.' : 'Found → adds to sale.' }}
+      </div>
+      <div id="reader" style="width:100%;border-radius:10px;overflow:hidden"></div>
+      <label style="margin-top:16px">Or type / paste barcode</label>
+      <div class="form-row">
+        <input v-model="manualBarcode" placeholder="e.g. 8901234567890" @keyup.enter="lookupBarcode(manualBarcode)">
+        <button class="btn btn-primary" @click="lookupBarcode(manualBarcode)">Look up</button>
+      </div>
+      <div v-if="scanMsg" class="login-err" style="margin-top:12px">{{ scanMsg }}</div>
+      <div class="actions">
+        <button class="btn" @click="closeScan">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scan result: medicine found -->
+  <div v-if="scanFound" class="modal-backdrop" @click.self="scanFound=null">
+    <div class="modal">
+      <h3>Scanned: {{ scanFound.name }}</h3>
+      <div class="muted" style="font-size:13px;margin-bottom:12px">
+        Category: {{ scanFound.category }} · In stock: {{ fmt(scanFound.stock_qty) }} · Price: {{ cur(scanFound.price) }}
+      </div>
+      <template v-if="scanMode === 'inventory'">
+        <label>Add stock (new lot)</label>
+        <div class="form-row">
+          <div><label>Qty</label><input v-model.number="scanAddQty" type="number" min="0"></div>
+          <div><label>Expiry</label><input v-model="scanAddExpiry" type="date"></div>
+          <div><label>Lot</label><input v-model="scanAddBatch" placeholder="e.g. A"></div>
+        </div>
+        <div class="actions">
+          <button class="btn" @click="scanFound=null">Cancel</button>
+          <button class="btn btn-primary" @click="addStockToScanned">Add stock</button>
+        </div>
+      </template>
+      <template v-else>
+        <div class="form-row">
+          <div><label>Qty to sell</label><input v-model.number="scanSaleQty" type="number" min="1"></div>
+          <div><label>Price</label><input v-model.number="scanSalePrice" type="number" min="0"></div>
+        </div>
+        <div class="actions">
+          <button class="btn" @click="scanFound=null">Cancel</button>
+          <button class="btn btn-primary" @click="addScannedToSale">Add to sale</button>
+        </div>
+      </template>
+    </div>
+  </div>
+
+  <!-- Scan result: not found → create -->
+  <div v-if="scanUnknown" class="modal-backdrop" @click.self="scanUnknown=null">
+    <div class="modal">
+      <h3>Medicine not found</h3>
+      <p class="muted" style="font-size:13px;margin-bottom:8px">
+        Barcode <b>{{ scanUnknownCode }}</b> is not in inventory. Create it now? The barcode will be saved automatically.
+      </p>
+      <label>Name *</label><input v-model="scanUnknownForm.name">
+      <div class="form-row">
+        <div><label>Category *</label>
+          <select v-model="scanUnknownForm.category">
+            <option value="">— select category —</option>
+            <option v-for="c in categories" :value="c.category">{{ c.category }}</option>
+            <option value="__new__">＋ New category…</option>
+          </select>
+          <input v-if="scanUnknownForm.category==='__new__'" v-model="scanUnknownForm.newCategory" placeholder="Type new category" style="margin-top:6px">
+        </div>
+        <div><label>Selling price</label><input v-model.number="scanUnknownForm.price" type="number" min="0"></div>
+      </div>
+      <div class="form-row">
+        <div><label>Qty to add</label><input v-model.number="scanUnknownForm.qty" type="number" min="0"></div>
+        <div><label>Expiry</label><input v-model="scanUnknownForm.expiry" type="date"></div>
+      </div>
+      <div class="actions">
+        <button class="btn" @click="scanUnknown=null">Cancel</button>
+        <button class="btn btn-primary" @click="createScannedMedicine">Create &amp; add stock</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Import excel modal -->
+  <div v-if="importModal" class="modal-backdrop" @click.self="importModal=false">
+    <div class="modal">
+      <h3>Import Excel stock</h3>
+      <p class="muted" style="font-size:13px">Upload a file in the Final_medicine_stock.xlsx format. This <b style="color:var(--red)">replaces all</b> current stock data.</p>
+      <input type="file" id="excelFile" accept=".xlsx" @change="uploadExcel" style="margin-top:12px">
+      <div class="actions">
+        <button class="btn" @click="importModal=false">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick Sell modal -->
+  <div v-if="quickSell.open" class="modal-backdrop" @click.self="quickSell.open=false">
+    <div class="modal" style="width:480px">
+      <h3>⚡ Quick Sell</h3>
+      <div class="muted" style="font-size:13px;margin-bottom:12px">Search a medicine, set quantity, sell. Stays open for the next patient.</div>
+      <label>Search medicine</label>
+      <input ref="qsInput" v-model="quickSell.q" placeholder="Type medicine name…" @keyup.enter="quickPickFirst">
+      <div v-if="quickSell.q" class="qs-list">
+        <div v-for="m in quickResults" :key="m.id" class="qs-item" @click="quickSelect(m)">
+          <div style="flex:1">
+            <div style="font-weight:600">{{ m.name }}</div>
+            <div class="muted" style="font-size:12px">{{ m.category }} · in stock {{ fmt(m.stock_qty) }}</div>
+          </div>
+          <div class="right">{{ cur(m.price) }}</div>
+        </div>
+        <div v-if="!quickResults.length" class="empty">No in-stock medicine matches</div>
+      </div>
+      <template v-if="quickSell.selected">
+        <div class="qs-selected">
+          <div style="flex:1">
+            <div style="font-weight:600">{{ quickSell.selected.name }}</div>
+            <div class="muted" style="font-size:12px">available: {{ fmt(available(quickSell.selected.id)) }} · {{ cur(quickSell.selected.price) }}/unit</div>
+          </div>
+          <div class="qs-stepper">
+            <button class="btn btn-sm" @click="quickSell.qty=Math.max(1,quickSell.qty-1)">−</button>
+            <input v-model.number="quickSell.qty" type="number" min="1" style="width:70px;text-align:center">
+            <button class="btn btn-sm" @click="quickSell.qty++">+</button>
+          </div>
+        </div>
+        <label>Customer (optional)</label>
+        <input v-model="quickSell.customer" placeholder="Patient name">
+        <div class="total-line">Total: {{ cur(quickSell.qty * quickSell.price) }}</div>
+      </template>
+      <div class="actions">
+        <button class="btn" @click="quickSell.open=false">Close</button>
+        <template v-if="quickSell.selected">
+          <button class="btn" @click="quickSellNext()">Sell &amp; Next</button>
+          <button class="btn btn-primary" @click="quickSellNext(true)">Sell &amp; Close</button>
+        </template>
+      </div>
+    </div>
+  </div>
+
+  <!-- toasts -->
+  <div class="toast-wrap">
+    <div v-for="t in toasts" :key="t.id" class="toast" :class="'t-'+t.type">{{ t.msg }}</div>
+  </div>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

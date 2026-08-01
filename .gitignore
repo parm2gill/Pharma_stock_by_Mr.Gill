@@ -1,0 +1,4 @@
+pharmacy.db
+__pycache__/
+backups/
+*.pyc
