@@ -13,20 +13,6 @@
   --red: #ef4444;
   --purple: #a855f7;
 }
-@font-face {
-  font-family: "Playfair Display";
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url("/static/fonts/PlayfairDisplay-Regular.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Playfair Display";
-  font-style: italic;
-  font-weight: 400;
-  font-display: swap;
-  src: url("/static/fonts/PlayfairDisplay-Italic.woff2") format("woff2");
-}
 * { margin: 0; padding: 0; box-sizing: border-box; }
 [v-cloak] { display: none; }
 body {
@@ -73,25 +59,24 @@ a { color: var(--accent); text-decoration: none; }
 }
 .sidebar .brand {
   font-size: 18px; font-weight: 700;
-  padding: 4px 10px 0;
-  display: flex; align-items: center; gap: 8px;
+  padding: 6px 10px 0;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  text-align: center;
 }
-.brand-logo { width: 24px; height: 24px; flex-shrink: 0; }
 .login-brand { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .brand-credit {
-  padding: 0 12px 10px;
-  font-family: "Playfair Display", Georgia, serif;
-  font-style: italic;
-  font-size: 14px; font-weight: 400; letter-spacing: .02em;
-  line-height: 1.2; color: var(--orange);
+  padding: 0;
+  font-size: 12px; font-weight: 500; letter-spacing: .03em;
+  line-height: 1.2;
   white-space: nowrap;
 }
 .login-card .login-credit {
   text-align: center;
-  font-family: "Playfair Display", Georgia, serif;
-  font-style: italic;
-  font-size: 17px; color: var(--orange);
+  margin: 0 0 6px;
+  font-size: 15px; font-weight: 500; letter-spacing: .03em;
 }
+.credit-muted { color: var(--muted); }
+.credit-green { color: var(--green); }
 .btn-quicksell { width: calc(100% - 24px); margin: 0 12px 12px; justify-content: center; font-size: 14px; }
 .sidebar nav { flex: 1; overflow-y: auto; }
 

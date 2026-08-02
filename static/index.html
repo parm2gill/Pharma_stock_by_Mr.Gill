@@ -14,11 +14,10 @@
   <div v-if="!user" class="login-wrap">
     <form class="login-card" @submit.prevent="doLogin">
       <h1 class="brand-glow login-brand">
-        <svg class="brand-logo" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="pillGradLogin" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#60a5fa"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs><rect x="4" y="8" width="24" height="16" rx="8" fill="url(#pillGradLogin)"/><path d="M8 16h3.2l1.8-4 3 8.5 1.8-6 1.6 1.5h4.6" stroke="#0f172a" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span class="brand-shimmer">Pharma<span class="brand-dot">Stock</span></span>
       </h1>
+      <p class="login-credit"><span class="credit-muted">Built by</span> <span class="credit-green">Mr. Gill</span></p>
       <p>Pharmacy inventory &amp; sales management</p>
-      <p class="login-credit" style="margin:-14px 0 24px">Built by Mr. Gill</p>
       <label>Username</label>
       <input v-model="loginForm.username" autocomplete="username">
       <label>Password</label>
@@ -32,10 +31,9 @@
   <div v-else class="app">
     <aside class="sidebar">
       <div class="brand brand-glow">
-        <svg class="brand-logo" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="pillGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#60a5fa"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs><rect x="4" y="8" width="24" height="16" rx="8" fill="url(#pillGrad)"/><path d="M8 16h3.2l1.8-4 3 8.5 1.8-6 1.6 1.5h4.6" stroke="#0f172a" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span class="brand-shimmer">Pharma<span class="brand-dot">Stock</span></span>
+        <div class="brand-credit"><span class="credit-muted">Built by</span> <span class="credit-green">Mr. Gill</span></div>
       </div>
-      <div class="brand-credit">Built by Mr. Gill</div>
       <button class="btn btn-green btn-quicksell" @click="openQuickSell()">⚡ Quick Sell</button>
       <nav>
         <a v-for="m in menuItems" :key="m.key" :class="{active: page===m.key}" @click="go(m.key)">
