@@ -33,21 +33,46 @@ python app.py
 
 Double-click `run.bat`, open http://localhost:5000 (admin / admin123).
 
-## Running on a tablet / phone
+## Running on a tablet / phone (Termux)
 
-The web UI is responsive and works great on a tablet — no app install needed.
+The web UI is responsive and works great on a tablet. To run the server **directly on the tablet**, use [Termux](https://termux.dev) — an Android terminal app:
 
-1. **Same Wi-Fi network**: make sure the tablet and the PC running the server are on the same Wi-Fi.
-2. **Find the PC's IP** (Windows): open Command Prompt and run `ipconfig`, look for the `IPv4 Address` (e.g. `192.168.1.50`). On Linux/macOS run `hostname -I`.
-3. **Start the server** on the PC: `python app.py` (Windows: double-click `run.bat`).
-4. **Open the tablet browser** and go to `http://<PC_IP>:5000` (e.g. `http://192.168.1.50:5000`).
-5. Log in with `admin / admin123`.
+1. **Install Termux** from F-Droid (https://f-droid.org/en/packages/com.termux/) — the Play Store version is outdated and not recommended.
+2. **Update packages and install Python + git**:
+   ```bash
+   pkg update -y && pkg upgrade -y
+   pkg install -y python git
+   ```
+3. **Clone the project** (or copy the folder over):
+   ```bash
+   git clone https://github.com/parm2gill/Pharma_stock_by_Mr.Gill.git
+   cd Pharma_stock_by_Mr.Gill
+   ```
+4. **Install Python dependencies**:
+   ```bash
+   pip install -r requirements.txt
+   ```
+5. **Start the server**:
+   ```bash
+   python app.py
+   ```
+6. **Open the app** in the tablet's browser at `http://localhost:5000` (log in with `admin / admin123`).
 
-Tips:
-- Best used in landscape orientation; add the page to the home screen (browser menu → "Add to Home screen") for a full-screen, app-like experience.
-- The tablet just needs a browser — all data stays on the PC's `pharmacy.db`, so one server can serve many devices on the same network.
-- The **camera barcode scanner** on the Inventory page works from the tablet's browser too.
-- If it doesn't connect, check the PC's firewall allows inbound connections on port 5000 (Windows may prompt to allow Python on first run).
+Notes:
+- **Grant storage access** if you want to read the Excel file from the tablet's files: `termux-setup-storage`, then put the file in `~/storage/downloads/` and run `python import_excel.py ~/storage/downloads/Final_medicine_stock.xlsx`.
+- **Let other devices connect**: Termux must allow connections on the network. Run `python app.py` and check it binds to `0.0.0.0` (the app does by default), then open `http://<tablet_IP>:5000` from another device — find the tablet's IP with `ifconfig` (install `iproute2` if needed: `pkg install -y iproute2`).
+- The camera **barcode scanner** works from the tablet's own browser when you open `http://localhost:5000`.
+- Allow the tablet's battery optimisation to not kill Termux while the server runs (Settings → Apps → Termux → Battery → Unrestricted), otherwise the server stops when the screen locks.
+
+### Using a PC as the server, tablet as a client
+
+Alternatively, keep the server on your PC and just browse from the tablet:
+
+1. Put the PC and tablet on the **same Wi-Fi**.
+2. Find the PC's IP (Windows: `ipconfig` → `IPv4 Address`, e.g. `192.168.1.50`; Linux/macOS: `hostname -I`).
+3. Start the server on the PC: `python app.py` (Windows: double-click `run.bat`).
+4. On the tablet browser open `http://<PC_IP>:5000` and log in with `admin / admin123`.
+5. If it doesn't connect, allow Python through the PC's firewall on port 5000.
 
 ## Project structure
 
