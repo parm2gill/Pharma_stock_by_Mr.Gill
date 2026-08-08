@@ -23,16 +23,12 @@ def create_app():
     from backend.auth import auth_bp
     from backend.inventory import inventory_bp
     from backend.stock import stock_bp
-    from backend.purchases import purchases_bp
-    from backend.sales import sales_bp
     from backend.reports import reports_bp
     from backend.dashboard import dashboard_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(inventory_bp)
     app.register_blueprint(stock_bp)
-    app.register_blueprint(purchases_bp)
-    app.register_blueprint(sales_bp)
     app.register_blueprint(reports_bp)
     app.register_blueprint(dashboard_bp)
 

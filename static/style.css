@@ -77,7 +77,6 @@ a { color: var(--accent); text-decoration: none; }
 }
 .credit-muted { color: var(--muted); }
 .credit-green { color: var(--green); }
-.btn-quicksell { width: calc(100% - 24px); margin: 0 12px 12px; justify-content: center; font-size: 14px; }
 .sidebar nav { flex: 1; overflow-y: auto; }
 
 /* ---------- Animated brand (PharmaStock · Mr. Gill) ---------- */
@@ -212,17 +211,3 @@ label { display: block; font-size: 12.5px; color: var(--muted); margin: 12px 0 6
 .lot-dots { display: flex; gap: 6px; flex-wrap: wrap; }
 .login-err { color: var(--red); font-size: 13px; margin-top: 12px; }
 .total-line { font-size: 18px; font-weight: 700; margin-top: 16px; text-align: right; }
-
-/* ---------- Quick sell ---------- */
-.qs-list { border: 1px solid var(--border); border-radius: 10px; margin-top: 8px; overflow: hidden; }
-.qs-item {
-  display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer;
-  border-bottom: 1px solid #263349;
-}
-.qs-item:last-child { border-bottom: none; }
-.qs-item:hover { background: #273549; }
-.qs-selected {
-  display: flex; align-items: center; gap: 12px; margin-top: 16px;
-  padding: 14px; border: 1px solid var(--green); border-radius: 12px; background: #14532d22;
-}
-.qs-stepper { display: flex; align-items: center; gap: 6px; }

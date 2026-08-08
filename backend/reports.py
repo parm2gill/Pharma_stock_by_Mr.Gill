@@ -50,26 +50,6 @@ def build_report_data(report_type):
         ).fetchall()
         headers = ["ID", "Medicine", "Batch", "Type", "Qty", "Balance", "Note", "Time"]
         return headers, [[r["id"], r["name"], r["batch_ref"], r["movement_type"], r["quantity"], r["balance"], r["note"], r["created_at"]] for r in rows]
-    if report_type in ("sales", "daily"):
-        date_filter = "s.sale_date=?" if report_type == "daily" else "1=1"
-        params = (today,) if report_type == "daily" else ()
-        rows = db.execute(
-            "SELECT s.id, s.sale_date, s.customer_name, m.name, si.quantity, si.unit_price, si.total "
-            "FROM sale_items si JOIN sales s ON s.id=si.sale_id "
-            "JOIN medicines m ON m.id=si.medicine_id WHERE " + date_filter + " "
-            "ORDER BY s.id DESC, si.id ASC",
-            params,
-        ).fetchall()
-        headers = ["Sale ID", "Date", "Customer", "Medicine", "Qty", "Price", "Total"]
-        return headers, [[r["id"], r["sale_date"], r["customer_name"], r["name"], r["quantity"], r["unit_price"], r["total"]] for r in rows]
-    if report_type == "purchases":
-        rows = db.execute(
-            "SELECT p.id, p.purchase_date, p.invoice_no, s.name as supplier, p.note, p.total "
-            "FROM purchases p LEFT JOIN suppliers s ON s.id=p.supplier_id "
-            "ORDER BY p.id DESC LIMIT 1000"
-        ).fetchall()
-        headers = ["Purchase ID", "Date", "Invoice", "Supplier", "Note", "Total"]
-        return headers, [[r["id"], r["purchase_date"], r["invoice_no"], r["supplier"], r["note"], r["total"]] for r in rows]
     return None, None
 
 

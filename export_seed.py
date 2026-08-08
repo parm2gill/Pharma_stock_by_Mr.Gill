@@ -26,9 +26,8 @@ def main():
     conn = sqlite3.connect(DST)
     meds = conn.execute("SELECT COUNT(*) FROM medicines").fetchone()[0]
     lots = conn.execute("SELECT COUNT(*) FROM batches").fetchone()[0]
-    sales = conn.execute("SELECT COUNT(*) FROM sales").fetchone()[0]
     conn.close()
-    print(f"Wrote {DST}: {meds} medicines, {lots} lots, {sales} sales")
+    print(f"Wrote {DST}: {meds} medicines, {lots} lots")
     return 0
 
 

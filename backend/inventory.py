@@ -23,10 +23,10 @@ def list_medicines():
     barcode = (request.args.get("barcode") or "").strip()
     category = request.args.get("category") or ""
     sql = (
-        "SELECT m.*, s.name as supplier_name, "
+        "SELECT m.*, "
         "COALESCE((SELECT SUM(quantity) FROM batches b WHERE b.medicine_id=m.id),0) as stock_qty, "
         "(SELECT COUNT(*) FROM batches b WHERE b.medicine_id=m.id AND b.quantity>0) as active_batches "
-        "FROM medicines m LEFT JOIN suppliers s ON s.id=m.supplier_id WHERE 1=1"
+        "FROM medicines m WHERE 1=1"
     )
     params = []
     if q:
@@ -50,10 +50,10 @@ def barcode_lookup(code):
     """Look up a medicine by barcode or SKU. 404 if not found (so scanner can offer to add it)."""
     code = code.strip()
     med = get_db().execute(
-        "SELECT m.*, s.name as supplier_name, "
+        "SELECT m.*, "
         "COALESCE((SELECT SUM(quantity) FROM batches b WHERE b.medicine_id=m.id),0) as stock_qty, "
         "(SELECT COUNT(*) FROM batches b WHERE b.medicine_id=m.id AND b.quantity>0) as active_batches "
-        "FROM medicines m LEFT JOIN suppliers s ON s.id=m.supplier_id "
+        "FROM medicines m "
         "WHERE m.barcode=? OR m.sku=?",
         (code, code),
     ).fetchone()
@@ -72,8 +72,8 @@ def add_medicine():
         return jsonify({"error": "Name and category required"}), 400
     db = get_db()
     cur = db.execute(
-        "INSERT INTO medicines (sku, name, category, unit, pack_size, reorder_level, price, purchase_price, supplier_id, barcode) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO medicines (sku, name, category, unit, pack_size, reorder_level, price, purchase_price, barcode) "
+        "VALUES (?,?,?,?,?,?,?,?,?)",
         (
             data.get("sku") or None,
             name,
@@ -83,7 +83,6 @@ def add_medicine():
             data.get("reorder_level") or 0,
             data.get("price") or 0,
             data.get("purchase_price") or 0,
-            data.get("supplier_id") or None,
             data.get("barcode") or None,
         ),
     )
@@ -97,7 +96,7 @@ def update_medicine(mid):
     data = request.get_json(silent=True) or {}
     db = get_db()
     db.execute(
-        "UPDATE medicines SET name=?, category=?, unit=?, pack_size=?, reorder_level=?, price=?, purchase_price=?, supplier_id=?, is_active=?, sku=?, barcode=? "
+        "UPDATE medicines SET name=?, category=?, unit=?, pack_size=?, reorder_level=?, price=?, purchase_price=?, is_active=?, sku=?, barcode=? "
         "WHERE id=?",
         (
             data.get("name") or "",
@@ -107,7 +106,6 @@ def update_medicine(mid):
             data.get("reorder_level") or 0,
             data.get("price") or 0,
             data.get("purchase_price") or 0,
-            data.get("supplier_id") or None,
             data.get("is_active", 1),
             data.get("sku") or None,
             data.get("barcode") or None,
@@ -174,63 +172,5 @@ def delete_batch(bid):
     if batch is None:
         return jsonify({"error": "Not found"}), 404
     db.execute("DELETE FROM batches WHERE id=?", (bid,))
-    db.commit()
-    return jsonify({"ok": True})
-
-
-@inventory_bp.route("/suppliers")
-@login_required
-def list_suppliers():
-    rows = get_db().execute("SELECT * FROM suppliers ORDER BY name").fetchall()
-    return jsonify([dict(r) for r in rows])
-
-
-@inventory_bp.route("/suppliers", methods=["POST"])
-@admin_required
-def add_supplier():
-    data = request.get_json(silent=True) or {}
-    name = (data.get("name") or "").strip()
-    if not name:
-        return jsonify({"error": "Supplier name required"}), 400
-    db = get_db()
-    cur = db.execute(
-        "INSERT INTO suppliers (name, contact_person, phone, email, address) VALUES (?,?,?,?,?)",
-        (
-            name,
-            data.get("contact_person"),
-            data.get("phone"),
-            data.get("email"),
-            data.get("address"),
-        ),
-    )
-    db.commit()
-    return jsonify({"id": cur.lastrowid})
-
-
-@inventory_bp.route("/suppliers/<int:sid>", methods=["PUT"])
-@admin_required
-def update_supplier(sid):
-    data = request.get_json(silent=True) or {}
-    db = get_db()
-    db.execute(
-        "UPDATE suppliers SET name=?, contact_person=?, phone=?, email=?, address=? WHERE id=?",
-        (
-            data.get("name") or "",
-            data.get("contact_person"),
-            data.get("phone"),
-            data.get("email"),
-            data.get("address"),
-            sid,
-        ),
-    )
-    db.commit()
-    return jsonify({"ok": True})
-
-
-@inventory_bp.route("/suppliers/<int:sid>", methods=["DELETE"])
-@admin_required
-def delete_supplier(sid):
-    db = get_db()
-    db.execute("DELETE FROM suppliers WHERE id=?", (sid,))
     db.commit()
     return jsonify({"ok": True})

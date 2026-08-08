@@ -1,6 +1,6 @@
 from datetime import date, timedelta
 from flask import Blueprint, request, jsonify
-from backend.auth import login_required, admin_required
+from backend.auth import login_required
 from backend.db import get_db
 
 stock_bp = Blueprint("stock", __name__, url_prefix="/api")
@@ -37,94 +37,6 @@ def lots():
     sql += " ORDER BY b.expiry_date IS NULL, b.expiry_date, m.name"
     rows = get_db().execute(sql, params).fetchall()
     return jsonify([dict(r) for r in rows])
-
-
-@stock_bp.route("/stock/ledger")
-@login_required
-def ledger():
-    mid = request.args.get("medicine_id")
-    sql = (
-        "SELECT m.name as medicine, sm.*, b.batch_ref, u.username "
-        "FROM stock_movements sm "
-        "JOIN medicines m ON m.id=sm.medicine_id "
-        "LEFT JOIN batches b ON b.id=sm.batch_id "
-        "LEFT JOIN users u ON u.id=sm.user_id "
-    )
-    params = []
-    if mid:
-        sql += " WHERE sm.medicine_id=?"
-        params.append(mid)
-    sql += " ORDER BY sm.id DESC LIMIT 500"
-    rows = get_db().execute(sql, params).fetchall()
-    return jsonify([dict(r) for r in rows])
-
-
-@stock_bp.route("/stock/adjust", methods=["POST"])
-@admin_required
-def adjust():
-    """Manual adjustment (stocktake) - Amazon style count correction."""
-    data = request.get_json(silent=True) or {}
-    batch_id = data.get("batch_id")
-    new_qty = float(data.get("new_quantity"))
-    note = data.get("note") or "Stock adjustment"
-    db = get_db()
-    batch = db.execute("SELECT * FROM batches WHERE id=?", (batch_id,)).fetchone()
-    if batch is None:
-        return jsonify({"error": "Batch not found"}), 404
-    delta = new_qty - batch["quantity"]
-    if delta == 0:
-        return jsonify({"ok": True, "delta": 0})
-    db.execute("UPDATE batches SET quantity=? WHERE id=?", (new_qty, batch_id))
-    db.execute(
-        "INSERT INTO stock_movements (medicine_id, batch_id, movement_type, quantity, balance, ref_type, note, user_id) "
-        "VALUES (?,?,?,?,?,?,?,?)",
-        (
-            batch["medicine_id"],
-            batch_id,
-            "adjustment",
-            delta,
-            new_qty,
-            "adjust",
-            note,
-            request.headers.get("X-User-Id") or None,
-        ),
-    )
-    db.commit()
-    return jsonify({"ok": True, "delta": delta})
-
-
-@stock_bp.route("/stock/writeoff", methods=["POST"])
-@admin_required
-def writeoff():
-    """Write off expired or damaged stock from a batch."""
-    data = request.get_json(silent=True) or {}
-    batch_id = data.get("batch_id")
-    qty = float(data.get("quantity") or 0)
-    reason = data.get("reason") or "Expired / damaged"
-    db = get_db()
-    batch = db.execute("SELECT * FROM batches WHERE id=?", (batch_id,)).fetchone()
-    if batch is None:
-        return jsonify({"error": "Batch not found"}), 404
-    if qty <= 0 or qty > batch["quantity"]:
-        return jsonify({"error": "Invalid quantity"}), 400
-    new_qty = batch["quantity"] - qty
-    db.execute("UPDATE batches SET quantity=? WHERE id=?", (new_qty, batch_id))
-    db.execute(
-        "INSERT INTO stock_movements (medicine_id, batch_id, movement_type, quantity, balance, ref_type, note, user_id) "
-        "VALUES (?,?,?,?,?,?,?,?)",
-        (
-            batch["medicine_id"],
-            batch_id,
-            "writeoff",
-            -qty,
-            new_qty,
-            "writeoff",
-            reason,
-            request.headers.get("X-User-Id") or None,
-        ),
-    )
-    db.commit()
-    return jsonify({"ok": True})
 
 
 @stock_bp.route("/stock/alerts")
