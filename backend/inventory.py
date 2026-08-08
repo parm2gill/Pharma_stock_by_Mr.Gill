@@ -25,6 +25,7 @@ def list_medicines():
     sql = (
         "SELECT m.*, "
         "COALESCE((SELECT SUM(quantity) FROM batches b WHERE b.medicine_id=m.id),0) as stock_qty, "
+        "COALESCE((SELECT SUM(initial_qty) FROM batches b WHERE b.medicine_id=m.id),0) as opening_qty, "
         "(SELECT COUNT(*) FROM batches b WHERE b.medicine_id=m.id AND b.quantity>0) as active_batches "
         "FROM medicines m WHERE 1=1"
     )

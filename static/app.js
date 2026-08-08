@@ -27,11 +27,13 @@ const app = createApp({
       medModal: false,
       medForm: {},
       reportDefs: [
-        { key: "stock", label: "Stock report", desc: "All lots with qty, expiry and value" },
+        { key: "stock", label: "Stock report", desc: "All lots with opening and balance remaining" },
         { key: "expiry", label: "Expiry report", desc: "Expiry status of every lot (expired / 30d / 60d / safe)" },
         { key: "lowstock", label: "Low stock report", desc: "Items at or below reorder level" },
         { key: "movements", label: "Movement ledger", desc: "Every stock in/out transaction" },
       ],
+      reportStart: "",
+      reportEnd: "",
       users: [],
       userModal: false,
       userForm: { username: "", password: "", full_name: "", role: "cashier" },
@@ -443,21 +445,37 @@ const app = createApp({
       await this._lusers();
     },
     // ---------- reports ----------
+    reportUrl(key, fmt) {
+      let u = `/api/reports/${key}/${fmt}`;
+      const p = new URLSearchParams();
+      if (this.reportStart) p.set("start", this.reportStart);
+      if (this.reportEnd) p.set("end", this.reportEnd);
+      const qs = p.toString();
+      if (qs) u += "?" + qs;
+      return u;
+    },
+    clearReportDates() {
+      this.reportStart = "";
+      this.reportEnd = "";
+    },
     async download(url) {
       const r = await fetch(url);
       if (!r.ok) return this.toast("Export failed", "err");
       const blob = await r.blob();
-      const parts = url.split("/").filter(Boolean);
+      const parts = url.split("?")[0].split("/").filter(Boolean);
+      const fmt = parts[parts.length - 1];
+      const type = parts[parts.length - 2] || "report";
+      const ext = fmt === "excel" ? "xlsx" : fmt;
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `${parts[parts.length - 3] || "report"}.${parts[parts.length - 1]}`;
+      a.download = `${type}_report.${ext}`;
       a.click();
       URL.revokeObjectURL(a.href);
     },
     async uploadExcel(e) {
       const file = e.target.files[0];
       if (!file) return;
-      if (!confirm("This will REPLACE all current stock with the Excel contents. Continue?")) {
+      if (!confirm("This will ADD new medicines and UPDATE existing stock quantities from the Excel. Existing sales, purchases and suppliers are kept. Continue?")) {
         e.target.value = "";
         return;
       }
@@ -467,7 +485,10 @@ const app = createApp({
       const j = await r.json();
       if (!r.ok) return this.toast(j.error || "Import failed", "err");
       this.importModal = false;
-      this.toast(`Imported ${j.medicines} medicines, ${j.lots} lots`);
+      let msg = `Added ${j.added} medicines, ${j.lots} lots · updated ${j.updated} medicines (${j.updated_lots} lots)`;
+      if (j.skipped && j.skipped.length) msg += ` · ${j.skipped.length} sheet(s) skipped`;
+      if (j.backup) msg += ` · backup: ${j.backup}`;
+      this.toast(msg);
       await this._ldash();
       await this._linv();
       await this._lstock();

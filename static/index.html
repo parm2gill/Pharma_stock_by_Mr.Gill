@@ -58,7 +58,6 @@
           <div class="card stat clickable" @click="goPage('inventory')"><span class="label">Medicines (SKUs)</span><span class="value">{{ dash.total_medicines }}</span></div>
           <div class="card stat clickable" @click="goPage('stock')"><span class="label">Stock units</span><span class="value">{{ fmt(dash.total_stock) }}</span></div>
           <div class="card stat clickable" @click="goPage('stock')"><span class="label">Active lots</span><span class="value">{{ dash.total_batches }}</span></div>
-          <div class="card stat clickable" @click="goPage('stock')"><span class="label">Inventory value</span><span class="value">{{ cur(dash.valuation) }}</span><span class="sub">at cost</span></div>
           <div class="card stat clickable" @click="goPage('stock','low')"><span class="label">Low stock items</span><span class="value" :class="dash.low_stock_count ? 'v-orange' : 'v-green'">{{ dash.low_stock_count }}</span><span class="sub">click to see</span></div>
           <div class="card stat clickable" @click="goPage('stock','expiring')"><span class="label">Expiring &lt;60d</span><span class="value v-yellow">{{ fmt(dash.expiring_count) }}</span><span class="sub">click to see</span></div>
           <div class="card stat clickable" @click="goPage('stock','expired')"><span class="label">Expired units</span><span class="value" :class="dash.expired_count ? 'v-red' : 'v-green'">{{ fmt(dash.expired_count) }}</span><span class="sub">click to see</span></div>
@@ -105,19 +104,20 @@
         <div class="card" style="padding:0;overflow:auto">
           <table>
             <thead><tr>
-              <th>Name</th><th>Category</th><th>Lots</th><th class="right">Stock</th><th style="width:120px"></th>
+              <th>Name</th><th>Category</th><th>Lots</th><th class="right">Opening</th><th class="right">Remaining</th><th style="width:120px"></th>
             </tr></thead>
             <tbody>
               <tr v-for="m in medicines" :key="m.id">
                 <td>{{ m.name }}</td><td><span class="badge b-blue">{{ m.category }}</span></td>
                 <td>{{ m.active_batches }}</td>
+                <td class="right">{{ fmt(m.opening_qty) }}</td>
                 <td class="right" :class="m.stock_qty<=m.reorder_level ? 'v-red' : ''">{{ fmt(m.stock_qty) }}</td>
                 <td>
                   <button class="btn btn-sm" @click="openMedicine(m)">Edit</button>
                   <button class="btn btn-sm btn-danger" @click="delMedicine(m)">Del</button>
                 </td>
               </tr>
-              <tr v-if="!medicines.length"><td colspan="5" class="empty">No medicines found</td></tr>
+              <tr v-if="!medicines.length"><td colspan="6" class="empty">No medicines found</td></tr>
             </tbody>
           </table>
         </div>
@@ -202,13 +202,19 @@
       <!-- ===== REPORTS ===== -->
       <div v-if="page==='reports'">
         <div class="page-title">Reports &amp; Export</div>
+        <div class="searchbar">
+          <input type="date" v-model="reportStart" aria-label="From date">
+          <input type="date" v-model="reportEnd" aria-label="To date">
+          <button class="btn btn-sm" @click="clearReportDates">Reset</button>
+          <span class="muted" style="font-size:12px">Applies to Movement &amp; Expiry reports</span>
+        </div>
         <div class="cards">
           <div v-for="r in reportDefs" :key="r.key" class="card" style="display:flex;flex-direction:column;gap:10px">
             <div style="font-weight:600">{{ r.label }}</div>
             <div class="muted" style="font-size:13px">{{ r.desc }}</div>
             <div style="display:flex;gap:8px">
-              <a class="btn btn-sm" :href="'/api/reports/'+r.key+'/csv'" @click.prevent="download('/api/reports/'+r.key+'/csv')">CSV</a>
-              <a class="btn btn-sm" :href="'/api/reports/'+r.key+'/excel'" @click.prevent="download('/api/reports/'+r.key+'/excel')">Excel</a>
+              <a class="btn btn-sm" :href="reportUrl(r.key,'csv')" @click.prevent="download(reportUrl(r.key,'csv'))">CSV</a>
+              <a class="btn btn-sm" :href="reportUrl(r.key,'excel')" @click.prevent="download(reportUrl(r.key,'excel'))">Excel</a>
             </div>
           </div>
         </div>
@@ -379,7 +385,7 @@
   <div v-if="importModal" class="modal-backdrop" @click.self="importModal=false">
     <div class="modal">
       <h3>Import Excel stock</h3>
-      <p class="muted" style="font-size:13px">Upload a file in the Final_medicine_stock.xlsx format. This <b style="color:var(--red)">replaces all</b> current stock data.</p>
+      <p class="muted" style="font-size:13px">Upload a file in the <b>Final_medicine_stock.xlsx</b> format, or a report exported from the Reports page. This <b style="color:var(--red)">replaces all</b> current stock data — a backup is saved first.</p>
       <input type="file" id="excelFile" accept=".xlsx" @change="uploadExcel" style="margin-top:12px">
       <div class="actions">
         <button class="btn" @click="importModal=false">Cancel</button>
@@ -436,6 +442,6 @@
   </div>
 </div>
 
-<script src="/static/app.js?v=4"></script>
+<script src="/static/app.js?v=7"></script>
 </body>
 </html>

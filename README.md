@@ -16,7 +16,9 @@ inventory tracking. Built on Flask (modular blueprints) + SQLite + Vue 3.
 - **Barcode scanner**: point the camera at a medicine barcode — in Inventory it adds stock or creates the medicine (industry-standard workflow)
 - **Clickable dashboard**: every stat card jumps to the filtered view (low stock / expiring / expired / category)
 - **Reports**: stock, expiry, low-stock, and movement ledger as CSV or Excel
-- **Excel import**: reload any stock from your `Final_medicine_stock.xlsx` file anytime
+- **Date-range reports**: filter the Movement ledger (by transaction date) and Expiry report (by expiry date) before exporting
+- **Opening / Remaining stock**: Inventory shows every medicine's *Opening* (total originally received) and *Remaining* (current qty, updates automatically after each sale); the Stock report download includes both
+- **Excel import (merge)**: import your `Final_medicine_stock.xlsx` anytime — new medicines/lots are added and existing quantities updated, while sales, purchases and suppliers are preserved. A backup is saved automatically before every import.
 
 ## Quick start (Linux/macOS)
 
@@ -30,6 +32,22 @@ python app.py
 ## Quick start (Windows)
 
 Double-click `run.bat`, open http://localhost:5000 (admin / admin123).
+
+## Running on a tablet / phone
+
+The web UI is responsive and works great on a tablet — no app install needed.
+
+1. **Same Wi-Fi network**: make sure the tablet and the PC running the server are on the same Wi-Fi.
+2. **Find the PC's IP** (Windows): open Command Prompt and run `ipconfig`, look for the `IPv4 Address` (e.g. `192.168.1.50`). On Linux/macOS run `hostname -I`.
+3. **Start the server** on the PC: `python app.py` (Windows: double-click `run.bat`).
+4. **Open the tablet browser** and go to `http://<PC_IP>:5000` (e.g. `http://192.168.1.50:5000`).
+5. Log in with `admin / admin123`.
+
+Tips:
+- Best used in landscape orientation; add the page to the home screen (browser menu → "Add to Home screen") for a full-screen, app-like experience.
+- The tablet just needs a browser — all data stays on the PC's `pharmacy.db`, so one server can serve many devices on the same network.
+- The **camera barcode scanner** on the Inventory page works from the tablet's browser too.
+- If it doesn't connect, check the PC's firewall allows inbound connections on port 5000 (Windows may prompt to allow Python on first run).
 
 ## Project structure
 
@@ -62,8 +80,8 @@ pharmacy-system-v2/
 ## Data model
 
 - `medicines` — SKU, name, category, reorder level, prices
-- `batches` — lot per medicine (batch_ref, quantity, expiry, cost, location)
-- `stock_movements` — the ledger: every in/out with running balance
+- `batches` — lot per medicine (batch_ref, quantity, initial_qty as opening, expiry, cost, location)
+- `stock_movements` — the ledger: every in/out with running balance (opening / sale / adjustment)
 - `users`
 
 ## API
@@ -79,8 +97,8 @@ pharmacy-system-v2/
 | `/api/stock/alerts` | GET | Low stock + expiring + expired |
 | `/api/stock/valuation` | GET | Inventory value at cost |
 | `/api/sales` | POST | Quick Sell — create a sale (FEFO allocation) |
-| `/api/reports/<type>/csv` `/excel` | GET | stock, expiry, lowstock, movements |
-| `/api/import` | POST | Upload Excel to replace stock |
+| `/api/reports/<type>/csv` `/excel` | GET | stock, expiry, lowstock, movements (optional `?start=&end=`) |
+| `/api/import` | POST | Upload Excel to merge stock (adds new + updates existing, auto-backup) |
 | `/api/users` | GET/POST | User management (admin) |
 
 ## Deploy to Vercel (preview / demo)

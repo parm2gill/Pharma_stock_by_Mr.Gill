@@ -1,6 +1,7 @@
 import csv
 import io
-from datetime import date, timedelta
+import shutil
+from datetime import date, datetime, timedelta
 from flask import Blueprint, request, jsonify, Response, send_file
 from backend.auth import login_required, admin_required
 from backend.db import get_db, manual_backup, list_backups
@@ -8,28 +9,34 @@ from backend.db import get_db, manual_backup, list_backups
 reports_bp = Blueprint("reports", __name__, url_prefix="/api")
 
 
-def build_report_data(report_type):
+def build_report_data(report_type, start=None, end=None):
     db = get_db()
     today = date.today().isoformat()
     if report_type == "stock":
         rows = db.execute(
-            "SELECT m.name, m.category, m.sku, b.batch_ref, b.quantity, b.expiry_date, "
-            "COALESCE(b.purchase_price, m.purchase_price, 0) as cost, "
-            "ROUND(COALESCE(b.purchase_price, m.purchase_price, 0) * b.quantity, 2) as value "
+            "SELECT m.name, m.category, b.initial_qty, b.quantity, b.expiry_date "
             "FROM medicines m LEFT JOIN batches b ON b.medicine_id=m.id "
             "WHERE b.quantity>0 ORDER BY m.name"
         ).fetchall()
-        headers = ["Name", "Category", "SKU", "Batch", "Qty", "Expiry", "Unit Cost", "Value"]
-        return headers, [[r["name"], r["category"], r["sku"], r["batch_ref"], r["quantity"], r["expiry_date"], r["cost"], r["value"]] for r in rows]
+        headers = ["Name", "Category", "Opening Stock", "Balance remaining", "Expiry"]
+        return headers, [[r["name"], r["category"], r["initial_qty"], r["quantity"], r["expiry_date"]] for r in rows]
     if report_type == "expiry":
-        rows = db.execute(
+        sql = (
             "SELECT m.name, m.category, b.batch_ref, b.quantity, b.expiry_date, "
             "CASE WHEN b.expiry_date < ? THEN 'EXPIRED' WHEN b.expiry_date <= date('now','+30 days') THEN '30 days' "
             "WHEN b.expiry_date <= date('now','+60 days') THEN '60 days' ELSE 'safe' END as status "
             "FROM batches b JOIN medicines m ON m.id=b.medicine_id "
-            "WHERE b.quantity>0 AND b.expiry_date IS NOT NULL ORDER BY b.expiry_date",
-            (today,),
-        ).fetchall()
+            "WHERE b.quantity>0 AND b.expiry_date IS NOT NULL"
+        )
+        params = [today]
+        if start:
+            sql += " AND b.expiry_date >= ?"
+            params.append(start)
+        if end:
+            sql += " AND b.expiry_date <= ?"
+            params.append(end)
+        sql += " ORDER BY b.expiry_date"
+        rows = db.execute(sql, params).fetchall()
         headers = ["Name", "Category", "Batch", "Qty", "Expiry", "Status"]
         return headers, [[r["name"], r["category"], r["batch_ref"], r["quantity"], r["expiry_date"], r["status"]] for r in rows]
     if report_type == "lowstock":
@@ -43,11 +50,20 @@ def build_report_data(report_type):
         headers = ["Name", "Category", "Reorder Level", "Stock", "Gap"]
         return headers, [[r["name"], r["category"], r["reorder_level"], r["stock"], r["gap"]] for r in rows]
     if report_type == "movements":
-        rows = db.execute(
+        sql = (
             "SELECT sm.id, m.name, b.batch_ref, sm.movement_type, sm.quantity, sm.balance, sm.note, sm.created_at "
             "FROM stock_movements sm JOIN medicines m ON m.id=sm.medicine_id "
-            "LEFT JOIN batches b ON b.id=sm.batch_id ORDER BY sm.id DESC LIMIT 1000"
-        ).fetchall()
+            "LEFT JOIN batches b ON b.id=sm.batch_id WHERE 1=1"
+        )
+        params = []
+        if start:
+            sql += " AND date(sm.created_at) >= ?"
+            params.append(start)
+        if end:
+            sql += " AND date(sm.created_at) <= ?"
+            params.append(end)
+        sql += " ORDER BY sm.id DESC LIMIT 1000"
+        rows = db.execute(sql, params).fetchall()
         headers = ["ID", "Medicine", "Batch", "Type", "Qty", "Balance", "Note", "Time"]
         return headers, [[r["id"], r["name"], r["batch_ref"], r["movement_type"], r["quantity"], r["balance"], r["note"], r["created_at"]] for r in rows]
     return None, None
@@ -85,7 +101,11 @@ def backup_download(name):
 @reports_bp.route("/import", methods=["POST"])
 @admin_required
 def import_excel_route():
-    """Replace all stock from an uploaded Excel file (Final_medicine_stock.xlsx format)."""
+    """Merge stock from an uploaded Excel file into the existing database.
+
+    New medicines/batches are added and quantities of existing ones are updated.
+    Existing sales, purchases and suppliers are preserved.
+    """
     import tempfile
     import os
     from import_excel import run_import
@@ -96,8 +116,16 @@ def import_excel_route():
     db = get_db()
     path = os.path.join(tempfile.gettempdir(), "pharma_upload.xlsx")
     f.save(path)
+    pre_path = None
     try:
-        meds, lots, skipped = run_import(path, db)
+        from backend.db import BACKUP_DIR, DB_PATH
+
+        os.makedirs(BACKUP_DIR, exist_ok=True)
+        pre_path = os.path.join(BACKUP_DIR, f"pre_import_{datetime.now().strftime('%Y%m%d_%H%M%S')}.db")
+        shutil.copy2(DB_PATH, pre_path)
+        result = run_import(path, db)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
     except Exception as e:
         return jsonify({"error": f"Import failed: {e}"}), 400
     finally:
@@ -105,13 +133,14 @@ def import_excel_route():
             os.remove(path)
         except OSError:
             pass
-    return jsonify({"medicines": meds, "lots": lots, "skipped": skipped})
+    result["backup"] = os.path.basename(pre_path) if pre_path else None
+    return jsonify(result)
 
 
 @reports_bp.route("/reports/<report_type>/csv")
 @login_required
 def report_csv(report_type):
-    headers, data = build_report_data(report_type)
+    headers, data = build_report_data(report_type, request.args.get("start"), request.args.get("end"))
     if headers is None:
         return jsonify({"error": "Unknown report type"}), 400
     buf = io.StringIO()
@@ -131,7 +160,7 @@ def report_csv(report_type):
 def report_excel(report_type):
     from openpyxl import Workbook
 
-    headers, data = build_report_data(report_type)
+    headers, data = build_report_data(report_type, request.args.get("start"), request.args.get("end"))
     if headers is None:
         return jsonify({"error": "Unknown report type"}), 400
     wb = Workbook()
