@@ -51,6 +51,7 @@ const app = createApp({
       scanUnknownCode: "",
       scanUnknownForm: { name: "", category: "", newCategory: "", qty: 1, expiry: "" },
       importModal: false,
+      quickSell: { open: false, q: "", selected: null, qty: 1, price: 0, customer: "" },
       _reader: null,
     };
   },
@@ -59,6 +60,11 @@ const app = createApp({
       return this.user && this.user.role !== "admin"
         ? this.menu.filter((m) => m.key !== "users")
         : this.menu;
+    },
+    quickResults() {
+      if (!this.quickSell.open || !this.quickSell.q.trim()) return [];
+      const q = this.quickSell.q.trim().toLowerCase();
+      return this.medicines.filter((m) => m.stock_qty > 0 && m.name.toLowerCase().includes(q)).slice(0, 8);
     },
     netToday() {
       let inQ = 0, outQ = 0;
@@ -558,6 +564,62 @@ const app = createApp({
         this.toast(`${name} created with barcode`);
         await this._linv();
         await this._lstock();
+      } catch (e) {
+        this.toast(e.message, "err");
+      }
+    },
+    // ---------- quick sell ----------
+    available(mid) {
+      const m = this.medicines.find((x) => x.id === mid);
+      return m ? m.stock_qty : null;
+    },
+    openQuickSell() {
+      this.quickSell = { open: true, q: "", selected: null, qty: 1, price: 0, customer: "" };
+      this.$nextTick(() => {
+        const el = this.$refs.qsInput;
+        if (el) el.focus();
+      });
+    },
+    quickSelect(m) {
+      this.quickSell.selected = m;
+      this.quickSell.qty = 1;
+      this.quickSell.price = m.price || 0;
+    },
+    quickPickFirst() {
+      if (!this.quickSell.selected && this.quickResults.length) this.quickSelect(this.quickResults[0]);
+    },
+    async quickSellNext(closeAfter = false) {
+      try {
+        const s = this.quickSell;
+        if (!s.selected) return this.toast("Search and pick a medicine", "err");
+        const qty = Number(s.qty || 0);
+        if (qty <= 0) return this.toast("Enter a quantity", "err");
+        if (qty > s.selected.stock_qty) return this.toast(`Only ${s.selected.stock_qty} in stock`, "err");
+        const r = await this.api("/api/sales", {
+          method: "POST",
+          body: {
+            sale_date: today(),
+            customer_name: s.customer || "",
+            discount: 0,
+            items: [{ medicine_id: s.selected.id, quantity: qty, unit_price: s.price, batch_id: null }],
+          },
+        });
+        this.toast(`Sold ${qty} × ${s.selected.name} — ${this.cur(r.total)}`);
+        await this._linv();
+        await this._lstock();
+        await this._ldash();
+        if (closeAfter) {
+          s.open = false;
+        } else {
+          s.q = "";
+          s.selected = null;
+          s.qty = 1;
+          s.customer = "";
+          this.$nextTick(() => {
+            const el = this.$refs.qsInput;
+            if (el) el.focus();
+          });
+        }
       } catch (e) {
         this.toast(e.message, "err");
       }

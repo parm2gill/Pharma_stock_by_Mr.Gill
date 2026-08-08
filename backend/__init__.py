@@ -25,12 +25,14 @@ def create_app():
     from backend.stock import stock_bp
     from backend.reports import reports_bp
     from backend.dashboard import dashboard_bp
+    from backend.sales import sales_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(inventory_bp)
     app.register_blueprint(stock_bp)
     app.register_blueprint(reports_bp)
     app.register_blueprint(dashboard_bp)
+    app.register_blueprint(sales_bp)
 
     if os.environ.get("VERCEL") != "1":
         _start_backup_scheduler(app)

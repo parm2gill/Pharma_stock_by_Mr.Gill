@@ -7,6 +7,7 @@ inventory tracking. Built on Flask (modular blueprints) + SQLite + Vue 3.
 
 - **Modular monolith**: code split into clean blueprints (inventory, stock, reports, dashboard, auth) instead of one big `app.py`
 - **Lot/batch tracking**: every stock item is a lot with its own qty + expiry (your Excel A/B/C lots map directly)
+- **Quick Sell**: one-tap counter sales — search a medicine, set qty, sell (FEFO: oldest expiry sold first); works from the sidebar or dashboard
 - **Stock graph**: Stock & Lots page shows bar chart (units per category) and doughnut (safe / expiring / expired) that update with every search or filter
 - **Reorder alerts**: set a reorder level per medicine → dashboard & alerts flag low stock
 - **Expiry management**: color-coded expired / <30d / <60d / safe
@@ -50,7 +51,8 @@ pharmacy-system-v2/
 │   ├── inventory.py       # medicines (SKU master), categories, batches
 │   ├── stock.py           # lots view, alerts, valuation
 │   ├── reports.py         # CSV/Excel exports + Excel import route
-│   └── dashboard.py       # dashboard stats
+│   ├── dashboard.py       # dashboard stats
+│   └── sales.py           # Quick Sell (FEFO sale creation)
 └── static/
     ├── index.html         # Vue 3 single-page app
     ├── app.js             # UI logic (all API calls)
@@ -76,6 +78,7 @@ pharmacy-system-v2/
 | `/api/stock/lots` | GET | All lots with filters (q, status) |
 | `/api/stock/alerts` | GET | Low stock + expiring + expired |
 | `/api/stock/valuation` | GET | Inventory value at cost |
+| `/api/sales` | POST | Quick Sell — create a sale (FEFO allocation) |
 | `/api/reports/<type>/csv` `/excel` | GET | stock, expiry, lowstock, movements |
 | `/api/import` | POST | Upload Excel to replace stock |
 | `/api/users` | GET/POST | User management (admin) |

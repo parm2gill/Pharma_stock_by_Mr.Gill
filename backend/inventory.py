@@ -120,6 +120,8 @@ def update_medicine(mid):
 @admin_required
 def delete_medicine(mid):
     db = get_db()
+    db.execute("DELETE FROM stock_movements WHERE medicine_id=?", (mid,))
+    db.execute("DELETE FROM sale_items WHERE medicine_id=?", (mid,))
     db.execute("DELETE FROM batches WHERE medicine_id=?", (mid,))
     db.execute("DELETE FROM medicines WHERE id=?", (mid,))
     db.commit()
