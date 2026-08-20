@@ -55,6 +55,8 @@ const app = createApp({
       importModal: false,
       quickSell: { open: false, q: "", selected: null, qty: 1, price: 0, customer: "" },
       _reader: null,
+      gdrive: { connected: false, email: null, credentials: false },
+      gdriveBackups: [],
     };
   },
   computed: {
@@ -82,7 +84,10 @@ const app = createApp({
       if (!v && this.page === "stock") this.loadStockData();
     },
     page(v) {
-      if (v === "reports") this.loadBackups();
+      if (v === "reports") {
+        this.loadBackups();
+        if (this.user && this.user.role === "admin" && this.gdrive.connected) this.loadGDriveBackups();
+      }
     },
   },
   methods: {
@@ -423,6 +428,98 @@ const app = createApp({
     kb(n) {
       return (n / 1024).toFixed(1) + " KB";
     },
+    // ---------- google drive sync ----------
+    async loadGDriveStatus() {
+      try {
+        this.gdrive = await this.api("/api/sync/status");
+      } catch (e) {
+        this.toast(e.message, "err");
+      }
+    },
+    async connectGDrive() {
+      try {
+        const j = await this.api("/api/sync/connect", { method: "POST" });
+        if (j.error) {
+          this.toast(j.error, "err");
+          return;
+        }
+        this.toast("Browser opened — sign in to Google and authorize. Then come back here.");
+        this._pollGDriveAuth();
+      } catch (e) {
+        this.toast(e.message, "err");
+      }
+    },
+    _pollGDriveAuth() {
+      const poll = async () => {
+        try {
+          const st = await this.api("/api/sync/status");
+          if (st.connected) {
+            this.gdrive = st;
+            this.toast("Connected to Google Drive!");
+            this.loadGDriveBackups();
+            return;
+          }
+          if (st.auth_error) {
+            this.toast("Auth failed: " + st.auth_error, "err");
+            return;
+          }
+          setTimeout(poll, 2000);
+        } catch (e) {
+          setTimeout(poll, 3000);
+        }
+      };
+      poll();
+    },
+    async disconnectGDrive() {
+      if (!confirm("Disconnect from Google Drive?")) return;
+      try {
+        await this.api("/api/sync/disconnect", { method: "POST" });
+        this.toast("Disconnected from Google Drive");
+        this.gdrive = { connected: false, email: null, credentials: false };
+        this.gdriveBackups = [];
+      } catch (e) {
+        this.toast(e.message, "err");
+      }
+    },
+    async uploadToGDrive() {
+      try {
+        this.toast("Creating backup and uploading...", "ok");
+        const j = await this.api("/api/sync/upload", { method: "POST" });
+        this.toast(j.message || "Uploaded to Google Drive");
+        await this.loadBackups();
+        await this.loadGDriveBackups();
+      } catch (e) {
+        this.toast(e.message, "err");
+      }
+    },
+    async loadGDriveBackups() {
+      if (!this.gdrive.connected) return;
+      try {
+        this.gdriveBackups = await this.api("/api/sync/backups");
+      } catch (e) {
+        this.gdriveBackups = [];
+      }
+    },
+    async downloadFromGDrive(backup) {
+      if (!confirm(`Restore from ${backup.name}? This will replace your current database. A backup will be saved first.`)) return;
+      try {
+        const j = await this.api("/api/sync/download", { method: "POST", body: { file_id: backup.id } });
+        this.toast(j.message || "Restored from Google Drive");
+        window.location.reload();
+      } catch (e) {
+        this.toast(e.message, "err");
+      }
+    },
+    async deleteGDriveBackup(backup) {
+      if (!confirm(`Delete ${backup.name} from Google Drive?`)) return;
+      try {
+        await this.api("/api/sync/delete", { method: "POST", body: { file_id: backup.id } });
+        this.toast("Deleted from Google Drive");
+        await this.loadGDriveBackups();
+      } catch (e) {
+        this.toast(e.message, "err");
+      }
+    },
     // ---------- users ----------
     openUser() {
       this.userForm = { username: "", password: "", full_name: "", role: "cashier" };
@@ -649,7 +746,10 @@ const app = createApp({
     async init() {
       await Promise.all([this._ldash(), this._linv(), this._lstock()]);
       await this.api("/api/categories").then((c) => (this.categories = c));
-      if (this.user.role === "admin") await this._lusers();
+      if (this.user.role === "admin") {
+        await this._lusers();
+        await this.loadGDriveStatus();
+      }
     },
   },
   async mounted() {

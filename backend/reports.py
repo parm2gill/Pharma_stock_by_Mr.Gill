@@ -1,12 +1,109 @@
 import csv
 import io
+import os
 import shutil
 from datetime import date, datetime, timedelta
 from flask import Blueprint, request, jsonify, Response, send_file
 from backend.auth import login_required, admin_required
-from backend.db import get_db, manual_backup, list_backups
+from backend.db import get_db, manual_backup, list_backups, BACKUP_DIR, DB_PATH
 
 reports_bp = Blueprint("reports", __name__, url_prefix="/api")
+
+
+@reports_bp.route("/sync/status")
+@login_required
+def sync_status():
+    from backend.gdrive import get_sync_status, _has_credentials, get_auth_status
+    status = get_sync_status()
+    status["credentials"] = _has_credentials()
+    auth = get_auth_status()
+    if auth["in_progress"]:
+        status["auth_in_progress"] = True
+    elif auth["success"] is True:
+        status = get_sync_status()
+        status["credentials"] = True
+    elif auth["success"] is False:
+        status["auth_error"] = auth["error"]
+    return jsonify(status)
+
+
+@reports_bp.route("/sync/connect", methods=["POST"])
+@admin_required
+def sync_connect():
+    from backend.gdrive import start_auth
+    success, error = start_auth()
+    if error:
+        return jsonify({"error": error}), 400
+    return jsonify({"message": "Browser opened for Google authorization. Complete sign-in and return here."})
+
+
+@reports_bp.route("/sync/upload", methods=["POST"])
+@admin_required
+def sync_upload():
+    from backend.gdrive import upload_backup
+    from backend.db import manual_backup as make_backup
+    path = make_backup()
+    if not path:
+        return jsonify({"error": "Failed to create backup"}), 400
+    result, error = upload_backup(path)
+    if error:
+        return jsonify({"error": error}), 400
+    return jsonify({"message": "Backup uploaded to Google Drive", "file": result})
+
+
+@reports_bp.route("/sync/backups")
+@admin_required
+def sync_list_backups():
+    from backend.gdrive import list_backups as gdrive_list
+    backups, error = gdrive_list()
+    if error:
+        return jsonify({"error": error}), 400
+    return jsonify(backups)
+
+
+@reports_bp.route("/sync/download", methods=["POST"])
+@admin_required
+def sync_download():
+    from backend.gdrive import download_backup
+    data = request.get_json() or {}
+    file_id = data.get("file_id")
+    if not file_id:
+        return jsonify({"error": "Missing file_id"}), 400
+
+    from backend.db import DB_PATH as current_db
+    backup_path = current_db + ".restore"
+    success, error = download_backup(file_id, backup_path)
+    if error:
+        return jsonify({"error": error}), 400
+
+    pre_path = os.path.join(BACKUP_DIR, f"pre_restore_{datetime.now().strftime('%Y%m%d_%H%M%S')}.db")
+    os.makedirs(BACKUP_DIR, exist_ok=True)
+    shutil.copy2(current_db, pre_path)
+    shutil.move(backup_path, current_db)
+
+    return jsonify({"message": "Database restored from Google Drive backup", "backup": os.path.basename(pre_path)})
+
+
+@reports_bp.route("/sync/delete", methods=["POST"])
+@admin_required
+def sync_delete():
+    from backend.gdrive import delete_backup
+    data = request.get_json() or {}
+    file_id = data.get("file_id")
+    if not file_id:
+        return jsonify({"error": "Missing file_id"}), 400
+    success, error = delete_backup(file_id)
+    if error:
+        return jsonify({"error": error}), 400
+    return jsonify({"message": "Backup deleted from Google Drive"})
+
+
+@reports_bp.route("/sync/disconnect", methods=["POST"])
+@admin_required
+def sync_disconnect():
+    from backend.gdrive import disconnect
+    disconnect()
+    return jsonify({"message": "Disconnected from Google Drive"})
 
 
 def build_report_data(report_type, start=None, end=None):
@@ -87,9 +184,6 @@ def backup_list():
 @reports_bp.route("/backups/<name>")
 @login_required
 def backup_download(name):
-    import os
-    from backend.db import BACKUP_DIR
-
     if "/" in name or "\\" in name or not name.endswith(".db"):
         return jsonify({"error": "Invalid name"}), 400
     path = os.path.join(BACKUP_DIR, name)

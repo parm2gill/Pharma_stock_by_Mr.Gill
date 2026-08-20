@@ -2,3 +2,6 @@ pharmacy.db
 __pycache__/
 backups/
 *.pyc
+token.json
+credentials.json
+client_secret_*.json

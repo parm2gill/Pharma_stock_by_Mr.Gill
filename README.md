@@ -93,9 +93,10 @@ pharmacy-system-v2/
 │   ├── auth.py            # login, roles, user management
 │   ├── inventory.py       # medicines (SKU master), categories, batches
 │   ├── stock.py           # lots view, alerts, valuation
-│   ├── reports.py         # CSV/Excel exports + Excel import route
+│   ├── reports.py         # CSV/Excel exports + Excel import + Google Drive sync
 │   ├── dashboard.py       # dashboard stats
-│   └── sales.py           # Quick Sell (FEFO sale creation)
+│   ├── sales.py           # Quick Sell (FEFO sale creation)
+│   └── gdrive.py          # Google Drive OAuth2 + backup upload/download
 └── static/
     ├── index.html         # Vue 3 single-page app
     ├── app.js             # UI logic (all API calls)
@@ -124,6 +125,13 @@ pharmacy-system-v2/
 | `/api/sales` | POST | Quick Sell — create a sale (FEFO allocation) |
 | `/api/reports/<type>/csv` `/excel` | GET | stock, expiry, lowstock, movements (optional `?start=&end=`) |
 | `/api/import` | POST | Upload Excel to merge stock (adds new + updates existing, auto-backup) |
+| `/api/sync/status` | GET | Google Drive connection status |
+| `/api/sync/connect` | POST | Start Google OAuth flow (opens browser) |
+| `/api/sync/upload` | POST | Create backup + upload to Google Drive |
+| `/api/sync/backups` | GET | List cloud backups on Google Drive |
+| `/api/sync/download` | POST | Download + restore from a cloud backup |
+| `/api/sync/delete` | POST | Delete a cloud backup |
+| `/api/sync/disconnect` | POST | Remove stored Google token |
 | `/api/users` | GET/POST | User management (admin) |
 
 ## Deploy to Vercel (preview / demo)
@@ -144,6 +152,87 @@ vercel --prod             # production deploy
 - Re-run `export_seed.py` + commit + redeploy whenever you want the preview to
   show updated stock data.
 - Files that must NOT be deployed are listed in `.vercelignore`.
+
+## Google Drive Backup Sync
+
+Back up your pharmacy database to Google Drive for safekeeping. Uploads are manual
+— click a button when you want to sync.
+
+### First-time setup (one-time)
+
+#### 1. Create a Google Cloud Project
+
+1. Go to [Google Cloud Console](https://console.cloud.google.com).
+2. Click **Select a project** (top bar) > **New Project** > name it (e.g. "PharmaStock") > **Create**.
+3. Make sure the new project is selected in the top bar.
+
+#### 2. Enable Google Drive API
+
+1. In the left menu, go to **APIs & Services > Library**.
+2. Search for **Google Drive API**.
+3. Click it > **Enable**.
+
+#### 3. Configure OAuth Consent Screen
+
+1. Go to **APIs & Services > OAuth consent screen**.
+2. Select **External** user type > **Create**.
+3. Fill in:
+   - **App name**: `PharmaStock` (or anything you like)
+   - **User support email**: your email
+   - **Developer contact email**: your email
+4. Click **Save and Continue**.
+5. **Scopes** screen > click **Add or Remove Scopes** > search for `drive.file` > select `.../auth/drive.file` > **Update** > **Save and Continue**.
+6. **Test users** screen > click **Add Users** > enter your Google email > **Add** > **Save and Continue**.
+7. **Summary** > **Back to Dashboard**.
+
+> **Important:** While the app is in "Testing" status, only test users can sign in.
+> If you skip step 6, you'll get "Access blocked" errors.
+
+#### 4. Create OAuth Credentials
+
+1. Go to **APIs & Services > Credentials**.
+2. Click **+ Create Credentials** > **OAuth client ID**.
+3. Application type: **Desktop app**.
+4. Name: `PharmaStock` (or anything).
+5. Click **Create**.
+6. Click **Download JSON** on the popup.
+7. Rename the downloaded file to `credentials.json`.
+8. Place it in the project root directory (`pharmacy-system-v2/credentials.json`).
+
+#### 5. Install Python dependencies
+
+```bash
+pip install -r requirements.txt
+```
+
+The Google packages are: `google-api-python-client`, `google-auth-httplib2`, `google-auth-oauthlib`.
+
+### Using Google Drive Sync
+
+1. Start the app (`python app.py`) and log in as **admin**.
+2. Go to the **Reports** page.
+3. Scroll down to the **Google Drive Sync** section.
+4. Click **Connect to Google Drive** — your browser opens Google sign-in.
+5. Sign in and grant permission.
+   - If you see *"PharmaStock has not completed the Google verification process"* >
+     click **Advanced** (bottom left) > click **Go to PharmaStock (unsafe)**.
+6. The app auto-detects the connection. You'll see your email and a green **Connected** badge.
+7. Click **Upload Backup to Drive** — creates a fresh backup and uploads it to a
+   `PharmaStock_Backups` folder on your Google Drive.
+
+### What gets backed up
+
+A full copy of `pharmacy.db` (your entire medicines, batches, sales, and stock movements).
+
+### Restoring from a cloud backup
+
+1. Go to Reports > Google Drive Sync > **Cloud Backups** table.
+2. Click **Restore** next to the backup you want.
+3. Confirm — the current database is saved as `pre_restore_*.db` before replacing.
+
+### Disconnecting
+
+Click **Disconnect** to remove the stored Google token. Cloud backups remain on Google Drive.
 
 ## Notes
 

@@ -244,6 +244,51 @@
           <p class="muted" style="margin-bottom:12px">Import your Excel stock file (Final_medicine_stock.xlsx format). This replaces all current stock data.</p>
           <input type="file" id="excelFile" accept=".xlsx" @change="uploadExcel" style="max-width:420px">
         </div>
+
+        <!-- Google Drive Sync -->
+        <div v-if="user.role==='admin'" class="card" style="margin-top:20px">
+          <div class="section-label">Google Drive Sync</div>
+          <p class="muted" style="font-size:13px;margin:10px 0 12px">
+            Back up your database to Google Drive for safekeeping. Uploads are automatic — just click the button.
+          </p>
+
+          <!-- Not connected -->
+          <div v-if="!gdrive.connected">
+            <div v-if="!gdrive.credentials" class="muted" style="font-size:13px;margin-bottom:12px;color:var(--orange)">
+              Google Cloud project setup required. See README for instructions.
+            </div>
+            <button v-else class="btn btn-primary" @click="connectGDrive">🔗 Connect to Google Drive</button>
+          </div>
+
+          <!-- Connected -->
+          <div v-else>
+            <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
+              <span class="badge b-green">Connected</span>
+              <span class="muted" style="font-size:13px">{{ gdrive.email }}</span>
+              <button class="btn btn-sm btn-danger" @click="disconnectGDrive">Disconnect</button>
+            </div>
+            <button class="btn btn-green" @click="uploadToGDrive">☁ Upload Backup to Drive</button>
+          </div>
+
+          <!-- Cloud backups list -->
+          <div v-if="gdriveBackups.length" style="margin-top:16px">
+            <div class="section-label" style="margin-bottom:8px">Cloud Backups</div>
+            <table>
+              <thead><tr><th>File</th><th>Modified</th><th class="right">Size</th><th></th></tr></thead>
+              <tbody>
+                <tr v-for="b in gdriveBackups" :key="b.id">
+                  <td>{{ b.name }}</td>
+                  <td>{{ b.modified ? new Date(b.modified).toLocaleString() : '—' }}</td>
+                  <td class="right">{{ kb(b.size) }}</td>
+                  <td style="text-align:right">
+                    <button class="btn btn-sm" @click="downloadFromGDrive(b)">⬆ Restore</button>
+                    <button class="btn btn-sm btn-danger" @click="deleteGDriveBackup(b)">Del</button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
 
       <!-- ===== USERS ===== -->
